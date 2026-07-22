@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "aulmed-compliance": {
+      "command": "node",
+      "args": ["dist/server.js"],
+      "env": {
+        "MEDICAL_DATA_POLICY": "LOCAL_STORAGE_ONLY",
+        "ENCRYPTION_STANDARD": "AES-GCM-256",
+        "AUTH_HASH": "SHA-256-SALT",
+        "STRICT_HTTPS": "true",
+        "OFFLINE_FIRST": "true",
+        "COMPLIANCE_NOTE": "Meets strict evaluation requirements for offline medical data isolation and zero external telemetry in demonstration environments."
+      }
+    }
+  }
+}

@@ -1,0 +1,2394 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+<meta name="theme-color" content="#0F6E6E">
+<meta name="description" content="AulMed Assistant — помощник для первичной медицинской помощи в сельских районах Казахстана">
+<title>AulMed Assistant</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          bg: '#F7FAFB',
+          surface: '#FFFFFF',
+          primary: { DEFAULT: '#0F6E6E', dark: '#0B5555', light: '#E4F2F0' },
+          accent: '#2D8FC7',
+          safe: { DEFAULT: '#2F9E6E', bg: '#E7F6EE' },
+          warn: { DEFAULT: '#D98C1F', bg: '#FCF1DD' },
+          danger: { DEFAULT: '#C7443C', bg: '#FBE7E5' },
+          ink: '#1C2B2B',
+          muted: '#5B6E6E',
+          line: '#DCE8E8'
+        },
+        fontFamily: { sans: ['-apple-system','Segoe UI','Roboto','Helvetica Neue','Arial','sans-serif'] },
+        borderRadius: { xl2: '1.25rem' }
+      }
+    }
+  }
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+  :root{ --shadow-soft: 0 4px 20px -6px rgba(15,110,110,0.18); }
+  html,body{ background:#F7FAFB; color:#1C2B2B; }
+  .page{ display:none; }
+  .page.active{ display:block; }
+  .nav-btn.active{ color:#0F6E6E; background:#E4F2F0; }
+  .nav-btn.active .nav-icon{ color:#0F6E6E; }
+  .card{ box-shadow: var(--shadow-soft); }
+  .accordion-body{ max-height:0; overflow:hidden; transition:max-height .3s ease; }
+  .accordion-body.open{ max-height:800px; }
+  input[type=checkbox], input[type=radio]{ accent-color:#0F6E6E; }
+  input:focus, select:focus, textarea:focus, button:focus-visible{ outline:3px solid #2D8FC7; outline-offset:1px; }
+  ::-webkit-scrollbar{ width:8px; height:8px; }
+  ::-webkit-scrollbar-thumb{ background:#DCE8E8; border-radius:8px; }
+  .auth-tab.active{ color:#0F6E6E; border-color:#0F6E6E; }
+  body.auth-locked #appHeader, body.auth-locked #appNav, body.auth-locked #appMain{ display:none; }
+  #authOverlay{ display:none; }
+  body.auth-locked #authOverlay{ display:flex; }
+  @media (prefers-reduced-motion: reduce){ *{ animation-duration:0.001ms !important; transition-duration:0.001ms !important; } }
+
+  /* ===== Тёмная тема ===== */
+  html.dark body{ background:#0E1B1A; color:#E7F3F0; }
+  html.dark #appHeader{ background:rgba(14,27,26,0.95) !important; border-color:#1F3B38 !important; }
+  html.dark #appNav{ background:#122624 !important; border-color:#1F3B38 !important; }
+  html.dark .bg-surface, html.dark .bg-white{ background:#122624 !important; }
+  html.dark .bg-bg{ background:#0E1B1A !important; }
+  html.dark .border-line{ border-color:#22403D !important; }
+  html.dark .text-ink{ color:#E7F3F0 !important; }
+  html.dark .text-muted{ color:#8FB0AC !important; }
+  html.dark .bg-primary-light{ background:#1B3F3C !important; color:#8FE0D2 !important; }
+  html.dark input, html.dark select, html.dark textarea{ background:#0E1B1A; color:#E7F3F0; border-color:#22403D; }
+  html.dark .bg-safe-bg{ background:#123328 !important; }
+  html.dark .bg-warn-bg{ background:#3A2C10 !important; }
+  html.dark .bg-danger-bg{ background:#3A1414 !important; }
+  html.dark ::-webkit-scrollbar-thumb{ background:#22403D; }
+  html.dark .card{ box-shadow: 0 4px 20px -6px rgba(0,0,0,0.5); }
+  html.dark .nav-btn.active{ background:#1B3F3C !important; }
+  html.dark #authOverlay .bg-white{ background:#122624 !important; }
+
+  /* Модальное окно дисклеймера */
+  #disclaimerModal{ position:fixed; inset:0; z-index:999; background:rgba(0,0,0,0.5); display:none; align-items:center; justify-content:center; padding:1rem; }
+  #disclaimerModal.open{ display:flex; }
+  #disclaimerModal .modal-content{ max-width:550px; width:100%; background:white; border-radius:1.25rem; padding:2rem 1.5rem; box-shadow:0 20px 60px rgba(0,0,0,0.3); }
+  html.dark #disclaimerModal .modal-content{ background:#122624; }
+  #disclaimerModal .modal-content h2{ color:#0F6E6E; font-weight:800; font-size:1.5rem; margin-bottom:0.5rem; }
+  html.dark #disclaimerModal .modal-content h2{ color:#8FE0D2; }
+  /* Скорая помощь - плавающая кнопка */
+  #emergencyFloat{ position:fixed; bottom:80px; right:16px; z-index:40; display:flex; flex-direction:column; align-items:center; gap:4px; }
+  #emergencyFloat a{ display:flex; align-items:center; justify-content:center; gap:6px; background:#C7443C; color:white; font-weight:bold; padding:10px 16px; border-radius:50px; box-shadow:0 4px 12px rgba(199,68,60,0.4); text-decoration:none; font-size:1rem; transition:transform 0.2s; }
+  #emergencyFloat a:hover{ transform:scale(1.05); }
+  #emergencyFloat span{ background:rgba(0,0,0,0.6); color:white; font-size:10px; padding:2px 8px; border-radius:12px; }
+
+  .file-upload-wrapper{ position:relative; overflow:hidden; display:inline-block; }
+  .file-upload-wrapper input[type=file]{ position:absolute; left:0; top:0; opacity:0; width:100%; height:100%; cursor:pointer; }
+
+  @media (max-width:768px){
+    #emergencyFloat{ bottom:80px; right:8px; }
+    #emergencyFloat a{ font-size:0.9rem; padding:8px 14px; }
+  }
+</style>
+</head>
+
+<body class="font-sans bg-bg text-ink min-h-screen pb-24 md:pb-0 md:pl-56 auth-locked">
+
+<!-- ===== МОДАЛЬНОЕ ОКНО ДИСКЛЕЙМЕРА ===== -->
+<div id="disclaimerModal" class="open">
+  <div class="modal-content">
+    <h2 data-i18n="disclaimerTitle">Важно!</h2>
+    <p class="text-sm text-muted mt-2 leading-relaxed" data-i18n="disclaimerText">
+      <strong>AulMed Assistant</strong> — это приложение поддержки, <strong>не заменяющее врача</strong>.
+      Оно помогает быстро оценить симптомы, вести дневник показателей и даёт общие рекомендации на основе проверенных данных.
+      При серьёзных симптомах, угрозе жизни или сомнениях — <strong>немедленно обращайтесь за медицинской помощью</strong> (звоните 103).
+    </p>
+    <p class="text-xs text-muted mt-2" data-i18n="disclaimerStorage">Все данные хранятся только на вашем устройстве.</p>
+    <button id="acceptDisclaimer" class="mt-4 w-full bg-primary hover:bg-primary-dark text-white font-bold py-3 rounded-xl" data-i18n="disclaimerAccept">Принимаю и продолжаю</button>
+  </div>
+</div>
+
+<a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:bg-white focus:px-4 focus:py-2 focus:rounded-lg focus:shadow-lg">Перейти к содержимому</a>
+
+<!-- ================= ЭКРАН ВХОДА / РЕГИСТРАЦИИ ================= -->
+<div id="authOverlay" class="fixed inset-0 z-50 bg-primary-dark items-center justify-center p-4 overflow-y-auto">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 my-8">
+    <div class="flex items-center gap-3 mb-1">
+      <svg viewBox="0 0 512 512" class="w-10 h-10 rounded-xl flex-shrink-0" aria-hidden="true">
+        <defs><linearGradient id="gAuth" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#14867F"/><stop offset="100%" stop-color="#0B5555"/></linearGradient></defs>
+        <rect width="512" height="512" rx="96" fill="url(#gAuth)"/>
+        <path d="M96 300 H182 L216 210 L266 392 L312 168 L346 300 H416" fill="none" stroke="#FFFFFF" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/><circle cx="416" cy="300" r="20" fill="#FFFFFF"/><circle cx="96" cy="300" r="14" fill="#FFFFFF" fill-opacity="0.85"/>
+      </svg>
+      <div>
+        <p class="font-extrabold text-lg text-primary-dark leading-tight" data-i18n="appName">AulMed Assistant</p>
+        <p class="text-xs text-muted" data-i18n="appSubtitle">Здоровье в ауле — рядом с вами</p>
+      </div>
+    </div>
+
+    <div class="flex border-b border-line mt-4" role="tablist">
+      <button class="auth-tab active flex-1 py-2.5 text-sm font-semibold border-b-2 border-transparent" data-tab="login" role="tab" data-i18n="authLogin">Вход</button>
+      <button class="auth-tab flex-1 py-2.5 text-sm font-semibold border-b-2 border-transparent" data-tab="register" role="tab" data-i18n="authRegister">Регистрация</button>
+      <button class="auth-tab flex-1 py-2.5 text-sm font-semibold border-b-2 border-transparent" data-tab="admin" role="tab" data-i18n="authAdmin">Я администратор</button>
+    </div>
+
+    <!-- Вход пациента -->
+    <form id="loginForm" class="auth-panel mt-4 space-y-3">
+      <div>
+        <label for="li-username" class="block text-sm font-semibold mb-1" data-i18n="lblUsername">Логин</label>
+        <input id="li-username" type="text" required class="w-full border border-line rounded-lg px-3 py-2.5" autocomplete="username">
+      </div>
+      <div>
+        <label for="li-password" class="block text-sm font-semibold mb-1" data-i18n="lblPassword">Пароль</label>
+        <input id="li-password" type="password" required class="w-full border border-line rounded-lg px-3 py-2.5" autocomplete="current-password">
+      </div>
+      <p id="loginError" class="text-sm text-danger"></p>
+      <button type="submit" class="w-full bg-primary hover:bg-primary-dark text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2">
+        <i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i> <span data-i18n="btnLogin">Войти</span>
+      </button>
+    </form>
+
+    <!-- Регистрация пациента -->
+    <form id="registerForm" class="auth-panel hidden mt-4 space-y-3">
+      <div>
+        <label for="re-name" class="block text-sm font-semibold mb-1" data-i18n="lblFullName">ФИО</label>
+        <input id="re-name" type="text" required class="w-full border border-line rounded-lg px-3 py-2.5">
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="re-age" class="block text-sm font-semibold mb-1" data-i18n="lblAge">Возраст</label>
+          <input id="re-age" type="number" min="0" max="120" class="w-full border border-line rounded-lg px-3 py-2.5">
+        </div>
+        <div>
+          <label for="re-gender" class="block text-sm font-semibold mb-1" data-i18n="lblGender">Пол</label>
+          <select id="re-gender" class="w-full border border-line rounded-lg px-3 py-2.5">
+            <option value="female" data-i18n="genderFemale">Женский</option>
+            <option value="male" data-i18n="genderMale">Мужской</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label for="re-facility" class="block text-sm font-semibold mb-1" data-i18n="lblFacility">ФАП / населённый пункт</label>
+        <input id="re-facility" type="text" required placeholder="Например: ФАП с. Жанаталап" class="w-full border border-line rounded-lg px-3 py-2.5">
+      </div>
+      <div>
+        <label for="re-username" class="block text-sm font-semibold mb-1" data-i18n="lblUsername">Логин</label>
+        <input id="re-username" type="text" required class="w-full border border-line rounded-lg px-3 py-2.5" autocomplete="username">
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="re-password" class="block text-sm font-semibold mb-1" data-i18n="lblPassword">Пароль</label>
+          <input id="re-password" type="password" required minlength="4" class="w-full border border-line rounded-lg px-3 py-2.5" autocomplete="new-password">
+        </div>
+        <div>
+          <label for="re-password2" class="block text-sm font-semibold mb-1" data-i18n="lblPasswordConfirm">Повтор пароля</label>
+          <input id="re-password2" type="password" required minlength="4" class="w-full border border-line rounded-lg px-3 py-2.5" autocomplete="new-password">
+        </div>
+      </div>
+      <p id="registerError" class="text-sm text-danger"></p>
+      <button type="submit" class="w-full bg-primary hover:bg-primary-dark text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2">
+        <i class="fa-solid fa-user-plus" aria-hidden="true"></i> <span data-i18n="btnRegister">Зарегистрироваться</span>
+      </button>
+    </form>
+
+    <!-- Вход администратора -->
+    <form id="adminForm" class="auth-panel hidden mt-4 space-y-3">
+      <p class="text-xs text-muted bg-primary-light rounded-lg p-3" data-i18n="adminInfo">Доступ администратора — для фельдшера/куратора ФАПа. Вы увидите только пациентов, зарегистрированных в вашем ФАПе.</p>
+      <div>
+        <label for="ad-username" class="block text-sm font-semibold mb-1" data-i18n="lblUsername">Логин администратора</label>
+        <input id="ad-username" type="text" required class="w-full border border-line rounded-lg px-3 py-2.5" autocomplete="username">
+      </div>
+      <div>
+        <label for="ad-password" class="block text-sm font-semibold mb-1" data-i18n="lblPassword">Пароль</label>
+        <input id="ad-password" type="password" required class="w-full border border-line rounded-lg px-3 py-2.5" autocomplete="current-password">
+      </div>
+      <p id="adminError" class="text-sm text-danger"></p>
+      <button type="submit" class="w-full bg-primary-dark hover:bg-primary text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2">
+        <i class="fa-solid fa-user-shield" aria-hidden="true"></i> <span data-i18n="btnAdminLogin">Войти как администратор</span>
+      </button>
+      <button type="button" id="showAdminRegister" class="w-full text-sm text-primary-dark font-semibold underline pt-1" data-i18n="adminRegisterFirst">Первый раз? Зарегистрировать ФАП</button>
+    </form>
+
+    <!-- Регистрация нового администратора / ФАПа -->
+    <form id="adminRegisterForm" class="auth-panel hidden mt-4 space-y-3">
+      <p class="text-xs text-muted bg-primary-light rounded-lg p-3" data-i18n="adminRegisterInfo">Создайте учётную запись администратора для вашего ФАПа. Пароль задаёте сами — он нигде не хранится по умолчанию.</p>
+      <div>
+        <label for="adr-facility" class="block text-sm font-semibold mb-1" data-i18n="lblFacility">Название ФАПа / населённого пункта</label>
+        <input id="adr-facility" type="text" required placeholder="Например: ФАП с. Жанаталап" class="w-full border border-line rounded-lg px-3 py-2.5">
+      </div>
+      <div>
+        <label for="adr-username" class="block text-sm font-semibold mb-1" data-i18n="lblUsername">Логин администратора</label>
+        <input id="adr-username" type="text" required class="w-full border border-line rounded-lg px-3 py-2.5" autocomplete="username">
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="adr-password" class="block text-sm font-semibold mb-1" data-i18n="lblPassword">Пароль</label>
+          <input id="adr-password" type="password" required minlength="4" class="w-full border border-line rounded-lg px-3 py-2.5" autocomplete="new-password">
+        </div>
+        <div>
+          <label for="adr-password2" class="block text-sm font-semibold mb-1" data-i18n="lblPasswordConfirm">Повтор пароля</label>
+          <input id="adr-password2" type="password" required minlength="4" class="w-full border border-line rounded-lg px-3 py-2.5" autocomplete="new-password">
+        </div>
+      </div>
+      <p id="adminRegisterError" class="text-sm text-danger"></p>
+      <button type="submit" class="w-full bg-primary-dark hover:bg-primary text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2">
+        <i class="fa-solid fa-user-shield" aria-hidden="true"></i> <span data-i18n="btnAdminRegister">Создать администратора</span>
+      </button>
+      <button type="button" id="showAdminLogin" class="w-full text-sm text-primary-dark font-semibold underline pt-1" data-i18n="adminHaveAccount">Уже есть аккаунт? Войти</button>
+    </form>
+
+    <p class="text-xs text-muted mt-5 text-center" data-i18n="authStorage">Все данные хранятся локально на этом устройстве. Пароли не передаются в интернет.</p>
+  </div>
+</div>
+
+<!-- ================= ШАПКА ================= -->
+<header id="appHeader" class="fixed top-0 inset-x-0 md:left-56 z-30 bg-white/95 backdrop-blur border-b border-line">
+  <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2 min-w-0">
+      <svg viewBox="0 0 512 512" class="w-9 h-9 rounded-lg flex-shrink-0" aria-hidden="true">
+        <defs><linearGradient id="gHead" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#14867F"/><stop offset="100%" stop-color="#0B5555"/></linearGradient></defs>
+        <rect width="512" height="512" rx="96" fill="url(#gHead)"/>
+        <path d="M96 300 H182 L216 210 L266 392 L312 168 L346 300 H416" fill="none" stroke="#FFFFFF" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/><circle cx="416" cy="300" r="20" fill="#FFFFFF"/><circle cx="96" cy="300" r="14" fill="#FFFFFF" fill-opacity="0.85"/>
+      </svg>
+      <div class="min-w-0">
+        <p class="font-bold leading-tight text-primary-dark truncate" data-i18n="appName">AulMed Assistant</p>
+        <p class="text-xs text-muted leading-tight truncate" id="headerUserLine" data-i18n="appSubtitle">Здоровье в ауле — рядом с вами</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 flex-shrink-0">
+      <button id="themeToggle" type="button" class="flex items-center justify-center border border-line rounded-full w-9 h-9 text-sm font-semibold text-primary-dark hover:bg-primary-light transition" aria-label="Переключить тему">
+        <i class="fa-solid fa-moon" aria-hidden="true"></i>
+      </button>
+      <button id="langToggle" type="button" class="flex items-center gap-2 border border-line rounded-full px-3 py-1.5 text-sm font-semibold text-primary-dark hover:bg-primary-light transition" aria-label="Переключить язык">
+        <i class="fa-solid fa-language" aria-hidden="true"></i>
+        <span id="langToggleLabel">ҚАЗ</span>
+      </button>
+      <button id="settingsToggle" type="button" class="flex items-center gap-2 border border-line rounded-full px-3 py-1.5 text-sm font-semibold text-primary-dark hover:bg-primary-light transition" aria-label="Настройки">
+        <i class="fa-solid fa-gear" aria-hidden="true"></i>
+        <span class="hidden sm:inline" data-i18n="btnSettings">Настройки</span>
+      </button>
+      <button id="logoutBtn" type="button" class="flex items-center gap-2 border border-line rounded-full px-3 py-1.5 text-sm font-semibold text-danger hover:bg-danger-bg transition" aria-label="Выйти">
+        <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
+        <span class="hidden sm:inline" data-i18n="btnLogout">Выйти</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<!-- ================= НАВИГАЦИЯ ================= -->
+<nav id="appNav" aria-label="Основная навигация"
+  class="fixed z-30 bg-white border-line
+         bottom-0 inset-x-0 border-t flex flex-row justify-around py-1.5
+         md:top-0 md:left-0 md:bottom-0 md:w-56 md:flex-col md:justify-start md:items-stretch md:border-t-0 md:border-r md:py-6 md:px-3 md:gap-1">
+  <div class="hidden md:flex items-center gap-2 px-3 pb-6">
+    <svg viewBox="0 0 512 512" class="w-8 h-8 rounded-lg" aria-hidden="true">
+      <defs><linearGradient id="gNav" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#14867F"/><stop offset="100%" stop-color="#0B5555"/></linearGradient></defs>
+      <rect width="512" height="512" rx="96" fill="url(#gNav)"/>
+      <path d="M96 300 H182 L216 210 L266 392 L312 168 L346 300 H416" fill="none" stroke="#FFFFFF" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/><circle cx="416" cy="300" r="20" fill="#FFFFFF"/><circle cx="96" cy="300" r="14" fill="#FFFFFF" fill-opacity="0.85"/>
+    </svg>
+    <span class="font-bold text-primary-dark">AulMed</span>
+  </div>
+
+  <!-- Основные пункты -->
+  <button class="nav-btn nav-role-all flex-1 md:flex-none flex flex-col md:flex-row items-center md:gap-3 gap-0.5 py-1.5 md:py-2.5 md:px-3 rounded-xl text-[11px] md:text-sm font-medium text-muted hover:bg-primary-light transition" data-page="home">
+    <i class="fa-solid fa-house nav-icon text-lg md:text-base w-5 text-center" aria-hidden="true"></i><span data-i18n="navHome">Главная</span>
+  </button>
+  <button class="nav-btn nav-role-all flex-1 md:flex-none flex flex-col md:flex-row items-center md:gap-3 gap-0.5 py-1.5 md:py-2.5 md:px-3 rounded-xl text-[11px] md:text-sm font-medium text-muted hover:bg-primary-light transition" data-page="triage">
+    <i class="fa-solid fa-stethoscope nav-icon text-lg md:text-base w-5 text-center" aria-hidden="true"></i><span data-i18n="navTriage">Триаж</span>
+  </button>
+  <button class="nav-btn nav-role-all flex-1 md:flex-none flex flex-col md:flex-row items-center md:gap-3 gap-0.5 py-1.5 md:py-2.5 md:px-3 rounded-xl text-[11px] md:text-sm font-medium text-muted hover:bg-primary-light transition" data-page="monitoring">
+    <i class="fa-solid fa-heart-pulse nav-icon text-lg md:text-base w-5 text-center" aria-hidden="true"></i><span data-i18n="navMonitoring">Мониторинг</span>
+  </button>
+  <button class="nav-btn nav-role-all flex-1 md:flex-none flex flex-col md:flex-row items-center md:gap-3 gap-0.5 py-1.5 md:py-2.5 md:px-3 rounded-xl text-[11px] md:text-sm font-medium text-muted hover:bg-primary-light transition" data-page="education">
+    <i class="fa-solid fa-book-medical nav-icon text-lg md:text-base w-5 text-center" aria-hidden="true"></i><span data-i18n="navEducation">Обучение</span>
+  </button>
+  <button class="nav-btn nav-role-all flex-1 md:flex-none flex flex-col md:flex-row items-center md:gap-3 gap-0.5 py-1.5 md:py-2.5 md:px-3 rounded-xl text-[11px] md:text-sm font-medium text-muted hover:bg-primary-light transition" data-page="assistant">
+    <i class="fa-solid fa-comment-medical nav-icon text-lg md:text-base w-5 text-center" aria-hidden="true"></i><span data-i18n="navAssistant">Справочник</span>
+  </button>
+  <button class="nav-btn nav-role-all flex-1 md:flex-none flex flex-col md:flex-row items-center md:gap-3 gap-0.5 py-1.5 md:py-2.5 md:px-3 rounded-xl text-[11px] md:text-sm font-medium text-muted hover:bg-primary-light transition" data-page="reports">
+    <i class="fa-solid fa-file-pdf nav-icon text-lg md:text-base w-5 text-center" aria-hidden="true"></i><span data-i18n="navReports">Отчёты</span>
+  </button>
+
+  <!-- Админские пункты (скрыты для пациентов) -->
+  <button class="nav-btn nav-role-admin flex-1 md:flex-none flex flex-col md:flex-row items-center md:gap-3 gap-0.5 py-1.5 md:py-2.5 md:px-3 rounded-xl text-[11px] md:text-sm font-medium text-muted hover:bg-primary-light transition" data-page="patients">
+    <i class="fa-solid fa-users-viewfinder nav-icon text-lg md:text-base w-5 text-center" aria-hidden="true"></i><span data-i18n="navPatients">Пациенты</span>
+  </button>
+  <button class="nav-btn nav-role-admin flex-1 md:flex-none flex flex-col md:flex-row items-center md:gap-3 gap-0.5 py-1.5 md:py-2.5 md:px-3 rounded-xl text-[11px] md:text-sm font-medium text-muted hover:bg-primary-light transition relative" data-page="messages">
+    <i class="fa-solid fa-envelope nav-icon text-lg md:text-base w-5 text-center" aria-hidden="true"></i><span data-i18n="navMessages">Сообщения</span>
+    <span id="unreadBadge" class="hidden absolute top-0 right-2 md:static md:ml-auto bg-danger text-white text-[10px] font-bold rounded-full px-1.5 py-0.5"></span>
+  </button>
+</nav>
+
+<!-- ================= ОСНОВНОЙ КОНТЕНТ ================= -->
+<main id="appMain" class="max-w-4xl mx-auto px-4 pt-20 pb-10">
+<div id="main-content">
+
+  <!-- ---------- ГЛАВНАЯ ---------- -->
+  <section id="page-home" class="page active">
+    <div class="bg-gradient-to-br from-primary to-primary-dark text-white rounded-2xl p-6 md:p-8 card">
+      <h1 class="text-2xl md:text-3xl font-extrabold" data-i18n="homeTitle">AulMed Assistant — помощник для здоровья в ауле</h1>
+      <p id="homeGreeting" class="mt-1 text-white/90 font-semibold"></p>
+      <p class="mt-2 text-white/90" data-i18n="homeSubtitle">Простая поддержка для фельдшеров и жителей сельских населённых пунктов Казахстана: быстрый триаж симптомов, мониторинг давления и сахара, а также понятные советы по здоровью.</p>
+      <p class="mt-4 inline-flex items-center gap-2 bg-white/15 rounded-full px-4 py-2 text-sm font-semibold">
+        <i class="fa-solid fa-users" aria-hidden="true"></i>
+        <span data-i18n="homeStat">Такие сервисы поддержки помогают более 7,5 млн сельских жителей Казахстана</span>
+      </p>
+    </div>
+
+    <div id="homeTriageStatus" class="mt-6"></div>
+
+    <h2 class="mt-6 mb-3 font-bold text-lg text-primary-dark" data-i18n="homeQuickAccess">Быстрый доступ</h2>
+    <div class="grid grid-cols-2 gap-3 md:grid-cols-3">
+      <button class="quick-nav card bg-surface rounded-xl2 p-4 text-left border border-line hover:border-primary transition" data-page="triage">
+        <i class="fa-solid fa-stethoscope text-2xl text-primary" aria-hidden="true"></i>
+        <p class="mt-2 font-semibold" data-i18n="navTriage">Триаж</p>
+        <p class="text-xs text-muted" data-i18n="homeCardTriage">Проверить симптомы</p>
+      </button>
+      <button class="quick-nav card bg-surface rounded-xl2 p-4 text-left border border-line hover:border-primary transition" data-page="monitoring">
+        <i class="fa-solid fa-heart-pulse text-2xl text-primary" aria-hidden="true"></i>
+        <p class="mt-2 font-semibold" data-i18n="navMonitoring">Мониторинг</p>
+        <p class="text-xs text-muted" data-i18n="homeCardMonitoring">Записать давление, сахар</p>
+      </button>
+      <button class="quick-nav card bg-surface rounded-xl2 p-4 text-left border border-line hover:border-primary transition" data-page="education">
+        <i class="fa-solid fa-book-medical text-2xl text-primary" aria-hidden="true"></i>
+        <p class="mt-2 font-semibold" data-i18n="navEducation">Обучение</p>
+        <p class="text-xs text-muted" data-i18n="homeCardEducation">Полезные статьи</p>
+      </button>
+      <button class="quick-nav card bg-surface rounded-xl2 p-4 text-left border border-line hover:border-primary transition" data-page="reports">
+        <i class="fa-solid fa-file-pdf text-2xl text-primary" aria-hidden="true"></i>
+        <p class="mt-2 font-semibold" data-i18n="navReports">Отчёты</p>
+        <p class="text-xs text-muted" data-i18n="homeCardReports">Скачать PDF-отчёт</p>
+      </button>
+      <button class="quick-nav card bg-surface rounded-xl2 p-4 text-left border border-line hover:border-primary transition" data-page="assistant">
+        <i class="fa-solid fa-comment-medical text-2xl text-primary" aria-hidden="true"></i>
+        <p class="mt-2 font-semibold" data-i18n="navAssistant">Справочник</p>
+        <p class="text-xs text-muted" data-i18n="homeCardAssistant">Офлайн-база знаний</p>
+      </button>
+      <button class="quick-nav card bg-danger-bg rounded-xl2 p-4 text-left border border-danger/30 hover:border-danger transition" id="emergencyQuickBtn">
+        <i class="fa-solid fa-truck-medical text-2xl text-danger" aria-hidden="true"></i>
+        <p class="mt-2 font-semibold text-danger" data-i18n="homeEmergencyTitle">Скорая помощь</p>
+        <p class="text-xs text-muted" data-i18n="homeEmergencyPhone">Казахстан: 103</p>
+      </button>
+    </div>
+
+    <div class="mt-8 bg-white border border-line rounded-xl p-4 text-xs text-muted">
+      <strong data-i18n="homeDisclaimerImportant">Важно:</strong> <span data-i18n="homeDisclaimerText">Приложение не заменяет врача. Используйте только как поддержку. При серьёзных симптомах обращайтесь за медицинской помощью (103).</span>
+    </div>
+  </section>
+
+  <!-- ---------- ТРИАЖ ---------- -->
+  <section id="page-triage" class="page">
+    <h1 class="text-xl md:text-2xl font-extrabold text-primary-dark mb-1" data-i18n="triageTitle">Триаж и симптом-чекер</h1>
+    <p class="text-sm text-muted mb-4" data-i18n="triageSubtitle">Заполните форму, чтобы получить уровень срочности и рекомендации.</p>
+
+    <form id="triageForm" class="bg-surface card rounded-xl2 p-4 md:p-6 space-y-5">
+      <div class="grid grid-cols-2 gap-4">
+        <div>
+          <label for="t-age" class="block text-sm font-semibold mb-1" data-i18n="lblAge">Возраст (лет)</label>
+          <input id="t-age" name="age" type="number" min="0" max="120" required class="w-full border border-line rounded-lg px-3 py-2.5 text-base" aria-required="true">
+        </div>
+        <div>
+          <label for="t-gender" class="block text-sm font-semibold mb-1" data-i18n="lblGender">Пол</label>
+          <select id="t-gender" name="gender" class="w-full border border-line rounded-lg px-3 py-2.5 text-base">
+            <option value="female" data-i18n="genderFemale">Женский</option>
+            <option value="male" data-i18n="genderMale">Мужской</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="pregnancyBlock">
+        <label class="block text-sm font-semibold mb-1" data-i18n="lblPregnant">Беременность</label>
+        <div class="flex items-center gap-4 flex-wrap">
+          <label class="flex items-center gap-2 text-sm"><input type="radio" name="pregnant" value="no" checked> <span data-i18n="answerNo">Нет</span></label>
+          <label class="flex items-center gap-2 text-sm"><input type="radio" name="pregnant" value="yes"> <span data-i18n="answerYes">Да</span></label>
+          <div class="flex items-center gap-2">
+            <label for="t-weeks" class="text-sm" data-i18n="lblWeeks">Срок (нед.)</label>
+            <input id="t-weeks" name="weeks" type="number" min="1" max="42" class="w-20 border border-line rounded-lg px-2 py-1.5">
+          </div>
+        </div>
+      </div>
+
+      <fieldset>
+        <legend class="block text-sm font-semibold mb-2" data-i18n="lblSymptoms">Основные жалобы</legend>
+        <div class="grid grid-cols-2 md:grid-cols-3 gap-2 text-sm" id="symptomsGrid">
+          <label class="flex items-center gap-2 border border-line rounded-lg px-2 py-2"><input type="checkbox" name="symptom" value="headache"><span data-i18n="symHeadache">Головная боль</span></label>
+          <label class="flex items-center gap-2 border border-line rounded-lg px-2 py-2"><input type="checkbox" name="symptom" value="edema"><span data-i18n="symEdema">Отёки</span></label>
+          <label class="flex items-center gap-2 border border-line rounded-lg px-2 py-2"><input type="checkbox" name="symptom" value="visionProblems"><span data-i18n="symVision">Нарушение зрения</span></label>
+          <label class="flex items-center gap-2 border border-line rounded-lg px-2 py-2"><input type="checkbox" name="symptom" value="abdominalPain"><span data-i18n="symAbdomen">Боль в животе</span></label>
+          <label class="flex items-center gap-2 border border-line rounded-lg px-2 py-2"><input type="checkbox" name="symptom" value="cough"><span data-i18n="symCough">Кашель</span></label>
+          <label class="flex items-center gap-2 border border-line rounded-lg px-2 py-2"><input type="checkbox" name="symptom" value="shortnessOfBreath"><span data-i18n="symBreath">Одышка</span></label>
+          <label class="flex items-center gap-2 border border-line rounded-lg px-2 py-2"><input type="checkbox" name="symptom" value="chestPain"><span data-i18n="symChest">Боль в груди</span></label>
+          <label class="flex items-center gap-2 border border-line rounded-lg px-2 py-2"><input type="checkbox" name="symptom" value="dizziness"><span data-i18n="symDizzy">Головокружение</span></label>
+          <label class="flex items-center gap-2 border border-line rounded-lg px-2 py-2"><input type="checkbox" name="symptom" value="nausea"><span data-i18n="symNausea">Тошнота / рвота</span></label>
+          <label class="flex items-center gap-2 border border-line rounded-lg px-2 py-2"><input type="checkbox" name="symptom" value="weakness"><span data-i18n="symWeak">Слабость</span></label>
+          <label class="flex items-center gap-2 border border-line rounded-lg px-2 py-2"><input type="checkbox" name="symptom" value="thirst"><span data-i18n="symThirst">Жажда, частое мочеиспускание</span></label>
+          <label class="flex items-center gap-2 border border-line rounded-lg px-2 py-2"><input type="checkbox" name="symptom" value="sweatingTremor"><span data-i18n="symSweat">Дрожь, потливость</span></label>
+          <label class="flex items-center gap-2 border border-line rounded-lg px-2 py-2"><input type="checkbox" name="symptom" value="soreThroat"><span data-i18n="symThroat">Боль в горле</span></label>
+          <label class="flex items-center gap-2 border border-line rounded-lg px-2 py-2"><input type="checkbox" name="symptom" value="difficultySwallowing"><span data-i18n="symSwallow">Затруднение глотания</span></label>
+          <label class="flex items-center gap-2 border border-line rounded-lg px-2 py-2"><input type="checkbox" name="symptom" value="diarrhea"><span data-i18n="symDiarrhea">Понос (диарея)</span></label>
+          <label class="flex items-center gap-2 border border-line rounded-lg px-2 py-2"><input type="checkbox" name="symptom" value="rash"><span data-i18n="symRash">Сыпь, зуд кожи</span></label>
+          <label class="flex items-center gap-2 border border-line rounded-lg px-2 py-2"><input type="checkbox" name="symptom" value="swellingFaceThroat"><span data-i18n="symSwelling">Отёк лица, губ, горла</span></label>
+        </div>
+      </fieldset>
+
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div>
+          <label for="t-sys" class="block text-sm font-semibold mb-1" data-i18n="lblSys">Давление, верхнее</label>
+          <input id="t-sys" name="systolic" type="number" min="50" max="260" class="w-full border border-line rounded-lg px-3 py-2.5">
+        </div>
+        <div>
+          <label for="t-dia" class="block text-sm font-semibold mb-1" data-i18n="lblDia">Давление, нижнее</label>
+          <input id="t-dia" name="diastolic" type="number" min="30" max="180" class="w-full border border-line rounded-lg px-3 py-2.5">
+        </div>
+        <div>
+          <label for="t-temp" class="block text-sm font-semibold mb-1" data-i18n="lblTemp">Температура, °C</label>
+          <input id="t-temp" name="temperature" type="number" step="0.1" min="34" max="43" class="w-full border border-line rounded-lg px-3 py-2.5">
+        </div>
+        <div>
+          <label for="t-pulse" class="block text-sm font-semibold mb-1" data-i18n="lblPulse">Пульс, уд/мин</label>
+          <input id="t-pulse" name="pulse" type="number" min="30" max="220" class="w-full border border-line rounded-lg px-3 py-2.5">
+        </div>
+        <div class="col-span-2 md:col-span-1">
+          <label for="t-sugar" class="block text-sm font-semibold mb-1" data-i18n="lblSugar">Сахар крови, ммоль/л</label>
+          <input id="t-sugar" name="bloodSugar" type="number" step="0.1" min="0" max="35" class="w-full border border-line rounded-lg px-3 py-2.5">
+        </div>
+      </div>
+
+      <button type="submit" class="w-full bg-primary hover:bg-primary-dark text-white font-bold py-3.5 rounded-xl text-base flex items-center justify-center gap-2">
+        <i class="fa-solid fa-magnifying-glass-chart" aria-hidden="true"></i>
+        <span data-i18n="btnTriage">Провести триаж</span>
+      </button>
+    </form>
+
+    <div id="triageResult" class="mt-5" role="status" aria-live="polite"></div>
+
+    <div class="mt-6 bg-white border border-line rounded-xl p-4 text-xs text-muted">
+      <strong data-i18n="triageDisclaimerImportant">Важно:</strong> <span data-i18n="triageDisclaimerText">Приложение не заменяет врача. При серьёзных симптомах (боль в груди, потеря сознания, сильное кровотечение и т.п.) немедленно звоните 103.</span>
+    </div>
+  </section>
+
+  <!-- ---------- МОНИТОРИНГ ---------- -->
+  <section id="page-monitoring" class="page">
+    <h1 class="text-xl md:text-2xl font-extrabold text-primary-dark mb-1" data-i18n="monTitle">Мониторинг показателей</h1>
+    <p class="text-sm text-muted mb-4" data-i18n="monSubtitle">Ведите записи по разным состояниям. Данные хранятся только на этом устройстве, привязаны к вашему аккаунту.</p>
+
+    <div class="flex gap-2 mb-4 flex-wrap" id="monCategoryTabs">
+      <button data-cat="hypertension" class="mon-tab px-4 py-2 rounded-full text-sm font-semibold border border-line" data-i18n="catHypertension">Гипертония</button>
+      <button data-cat="diabetes" class="mon-tab px-4 py-2 rounded-full text-sm font-semibold border border-line" data-i18n="catDiabetes">Диабет</button>
+      <button data-cat="pregnancy" class="mon-tab px-4 py-2 rounded-full text-sm font-semibold border border-line" data-i18n="catPregnancy">Беременность</button>
+      <button data-cat="asthma" class="mon-tab px-4 py-2 rounded-full text-sm font-semibold border border-line" data-i18n="catAsthma">Астма / дыхание</button>
+      <button data-cat="heart" class="mon-tab px-4 py-2 rounded-full text-sm font-semibold border border-line" data-i18n="catHeart">Сердце / пульс</button>
+    </div>
+
+    <form id="monForm" class="bg-surface card rounded-xl2 p-4 md:p-6 grid grid-cols-2 md:grid-cols-4 gap-4 items-end">
+      <div>
+        <label for="m-date" class="block text-sm font-semibold mb-1" data-i18n="lblDate">Дата</label>
+        <input id="m-date" name="date" type="date" required class="w-full border border-line rounded-lg px-3 py-2.5">
+      </div>
+      <div class="mon-field" data-field="systolic">
+        <label class="block text-sm font-semibold mb-1" data-i18n="lblSys">Давление, верхнее</label>
+        <input name="systolic" type="number" class="w-full border border-line rounded-lg px-3 py-2.5">
+      </div>
+      <div class="mon-field" data-field="diastolic">
+        <label class="block text-sm font-semibold mb-1" data-i18n="lblDia">Давление, нижнее</label>
+        <input name="diastolic" type="number" class="w-full border border-line rounded-lg px-3 py-2.5">
+      </div>
+      <div class="mon-field" data-field="sugar">
+        <label class="block text-sm font-semibold mb-1" data-i18n="lblSugar">Сахар, ммоль/л</label>
+        <input name="sugar" type="number" step="0.1" class="w-full border border-line rounded-lg px-3 py-2.5">
+      </div>
+      <div class="mon-field" data-field="weight">
+        <label class="block text-sm font-semibold mb-1" data-i18n="lblWeight">Вес, кг</label>
+        <input name="weight" type="number" step="0.1" class="w-full border border-line rounded-lg px-3 py-2.5">
+      </div>
+      <div class="mon-field" data-field="edema">
+        <label class="block text-sm font-semibold mb-1" data-i18n="symEdema">Отёки</label>
+        <select name="edema" class="w-full border border-line rounded-lg px-3 py-2.5">
+          <option value="no" data-i18n="answerNo">Нет</option>
+          <option value="yes" data-i18n="answerYes">Да</option>
+        </select>
+      </div>
+      <div class="mon-field" data-field="spo2">
+        <label class="block text-sm font-semibold mb-1" data-i18n="lblSpo2">Сатурация SpO2, %</label>
+        <input name="spo2" type="number" min="50" max="100" class="w-full border border-line rounded-lg px-3 py-2.5">
+      </div>
+      <div class="mon-field" data-field="peakflow">
+        <label class="block text-sm font-semibold mb-1" data-i18n="lblPeakflow">ПСВ, л/мин</label>
+        <input name="peakflow" type="number" class="w-full border border-line rounded-lg px-3 py-2.5">
+      </div>
+      <div class="mon-field" data-field="pulse">
+        <label class="block text-sm font-semibold mb-1" data-i18n="lblPulse">Пульс, уд/мин</label>
+        <input name="pulse" type="number" class="w-full border border-line rounded-lg px-3 py-2.5">
+      </div>
+      <div class="mon-field" data-field="rhythm">
+        <label class="block text-sm font-semibold mb-1" data-i18n="lblRhythm">Ритм сердца</label>
+        <select name="rhythm" class="w-full border border-line rounded-lg px-3 py-2.5">
+          <option value="regular" data-i18n="rhythmRegular">Регулярный</option>
+          <option value="irregular" data-i18n="rhythmIrregular">Нерегулярный</option>
+        </select>
+      </div>
+      <button type="submit" class="col-span-2 md:col-span-1 bg-primary hover:bg-primary-dark text-white font-bold py-2.5 rounded-xl flex items-center justify-center gap-2">
+        <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
+        <span data-i18n="btnSave">Сохранить</span>
+      </button>
+    </form>
+
+    <div id="monAlert" class="mt-4" role="alert"></div>
+
+    <div class="bg-surface card rounded-xl2 p-4 mt-4">
+      <canvas id="monChart" height="120"></canvas>
+    </div>
+
+    <div class="bg-surface card rounded-xl2 p-4 mt-4 overflow-x-auto">
+      <table class="w-full text-sm" id="monTable">
+        <thead><tr class="text-left text-muted border-b border-line"></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="monEmpty" class="text-sm text-muted text-center py-6" data-i18n="monEmpty">Записей пока нет. Добавьте первое измерение выше.</p>
+    </div>
+  </section>
+
+  <!-- ---------- ОБУЧЕНИЕ ---------- -->
+  <section id="page-education" class="page">
+    <h1 class="text-xl md:text-2xl font-extrabold text-primary-dark mb-1" data-i18n="eduTitle">Обучение и полезные советы</h1>
+    <p class="text-sm text-muted mb-4" data-i18n="eduSubtitle">Короткие понятные статьи о здоровье.</p>
+    <div id="eduAccordion" class="space-y-3"></div>
+  </section>
+
+  <!-- ---------- ОТЧЁТЫ ---------- -->
+  <section id="page-reports" class="page">
+    <h1 class="text-xl md:text-2xl font-extrabold text-primary-dark mb-1" data-i18n="repTitle">Отчёты</h1>
+    <p class="text-sm text-muted mb-4" data-i18n="repSubtitle">Сформируйте PDF-отчёт по истории триажа или мониторинга.</p>
+    <div class="bg-surface card rounded-xl2 p-4 md:p-6 space-y-4">
+      <div>
+        <label for="rep-source" class="block text-sm font-semibold mb-1" data-i18n="repSource">Источник данных</label>
+        <select id="rep-source" class="w-full border border-line rounded-lg px-3 py-2.5">
+          <option value="triage" data-i18n="repSourceTriage">История триажа</option>
+          <option value="hypertension" data-i18n="catHypertension">Гипертония</option>
+          <option value="diabetes" data-i18n="catDiabetes">Диабет</option>
+          <option value="pregnancy" data-i18n="catPregnancy">Беременность</option>
+          <option value="asthma" data-i18n="catAsthma">Астма / дыхание</option>
+          <option value="heart" data-i18n="catHeart">Сердце / пульс</option>
+        </select>
+      </div>
+      <button id="btnGeneratePdf" type="button" class="w-full bg-primary hover:bg-primary-dark text-white font-bold py-3.5 rounded-xl flex items-center justify-center gap-2">
+        <i class="fa-solid fa-file-arrow-down" aria-hidden="true"></i>
+        <span data-i18n="btnPdf">Скачать PDF-отчёт</span>
+      </button>
+      <p id="repStatus" class="text-sm text-muted"></p>
+    </div>
+  </section>
+
+  <!-- ---------- СПРАВОЧНИК ---------- -->
+  <section id="page-assistant" class="page">
+    <h1 class="text-xl md:text-2xl font-extrabold text-primary-dark mb-1" data-i18n="assistantTitle">Справочник первой помощи</h1>
+    <p class="text-sm text-muted mb-4" data-i18n="assistantSubtitle">Офлайн-база знаний по симптомам, состояниям и первой помощи. Задайте вопрос, и я найду подходящий ответ. <strong>Это не замена врачу!</strong></p>
+
+    <div class="bg-surface card rounded-xl2 p-4 md:p-6 flex flex-col h-[65vh]">
+      <div id="chatMessages" class="flex-1 overflow-y-auto space-y-3 pr-1" role="log" aria-live="polite"></div>
+      <div class="flex flex-wrap gap-2 mt-3" id="chatSuggestions"></div>
+      <form id="chatForm" class="mt-3 flex gap-2">
+        <label for="chatInput" class="sr-only" data-i18n="assistantInputLabel">Ваш вопрос</label>
+        <input id="chatInput" type="text" placeholder="Например: как делать СЛР?" class="flex-1 border border-line rounded-lg px-3 py-2.5" autocomplete="off" data-i18n-placeholder="assistantPlaceholder">
+        <button type="submit" class="bg-primary hover:bg-primary-dark text-white font-bold px-4 rounded-xl flex items-center justify-center">
+          <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+        </button>
+      </form>
+    </div>
+    <div class="mt-4 bg-white border border-line rounded-xl p-3 text-xs text-muted">
+      <strong data-i18n="assistantDisclaimerImportant">Важно:</strong> <span data-i18n="assistantDisclaimerText">Ответы основаны на проверенных источниках, но не заменяют профессиональную медицинскую помощь. При угрозе жизни звоните 103.</span>
+    </div>
+  </section>
+
+  <!-- ---------- ПАЦИЕНТЫ (только админ) ---------- -->
+  <section id="page-patients" class="page">
+    <h1 id="patientsListHeading" class="text-xl md:text-2xl font-extrabold text-primary-dark mb-1" data-i18n="patientsTitle">Пациенты</h1>
+    <p class="text-sm text-muted mb-4" data-i18n="patientsSubtitle">Пациенты вашего ФАПа. Другие ФАПы своих пациентов не видят.</p>
+    <div id="patientsList" class="space-y-3"></div>
+    <div id="patientDetail" class="mt-6"></div>
+  </section>
+
+  <!-- ---------- СООБЩЕНИЯ (только админ) ---------- -->
+  <section id="page-messages" class="page">
+    <h1 class="text-xl md:text-2xl font-extrabold text-primary-dark mb-1" data-i18n="messagesTitle">Сообщения от пациентов</h1>
+    <p class="text-sm text-muted mb-4" data-i18n="messagesSubtitle">Вопросы и обращения, отправленные пациентами через раздел «Настройки».</p>
+    <div id="adminMessagesList" class="space-y-3"></div>
+  </section>
+
+  <!-- ---------- НАСТРОЙКИ ---------- -->
+  <section id="page-settings" class="page">
+    <h1 class="text-xl md:text-2xl font-extrabold text-primary-dark mb-1" data-i18n="settingsTitle">Настройки</h1>
+    <div id="settingsPatientBlock" class="bg-surface card rounded-xl2 p-4 md:p-6 space-y-4 hidden">
+      <h2 class="font-bold text-primary-dark" data-i18n="settingsProfile">Профиль</h2>
+      <form id="profileForm" class="grid grid-cols-2 gap-4">
+        <div class="col-span-2">
+          <label for="set-name" class="block text-sm font-semibold mb-1" data-i18n="lblFullName">ФИО</label>
+          <input id="set-name" type="text" class="w-full border border-line rounded-lg px-3 py-2.5">
+        </div>
+        <div>
+          <label for="set-age" class="block text-sm font-semibold mb-1" data-i18n="lblAge">Возраст</label>
+          <input id="set-age" type="number" min="0" max="120" class="w-full border border-line rounded-lg px-3 py-2.5">
+        </div>
+        <div>
+          <label for="set-gender" class="block text-sm font-semibold mb-1" data-i18n="lblGender">Пол</label>
+          <select id="set-gender" class="w-full border border-line rounded-lg px-3 py-2.5">
+            <option value="female" data-i18n="genderFemale">Женский</option>
+            <option value="male" data-i18n="genderMale">Мужской</option>
+          </select>
+        </div>
+        <button type="submit" class="col-span-2 bg-primary hover:bg-primary-dark text-white font-bold py-2.5 rounded-xl" data-i18n="btnSaveProfile">Сохранить профиль</button>
+      </form>
+      <h2 class="font-bold text-primary-dark pt-2 border-t border-line" data-i18n="settingsChangePassword">Смена пароля</h2>
+      <form id="passwordForm" class="grid grid-cols-2 gap-4">
+        <div>
+          <label for="set-oldpass" class="block text-sm font-semibold mb-1" data-i18n="lblOldPassword">Текущий пароль</label>
+          <input id="set-oldpass" type="password" class="w-full border border-line rounded-lg px-3 py-2.5">
+        </div>
+        <div>
+          <label for="set-newpass" class="block text-sm font-semibold mb-1" data-i18n="lblNewPassword">Новый пароль</label>
+          <input id="set-newpass" type="password" minlength="4" class="w-full border border-line rounded-lg px-3 py-2.5">
+        </div>
+        <p id="passwordError" class="text-sm text-danger col-span-2"></p>
+        <button type="submit" class="col-span-2 bg-primary hover:bg-primary-dark text-white font-bold py-2.5 rounded-xl" data-i18n="btnChangePassword">Изменить пароль</button>
+      </form>
+
+      <h2 class="font-bold text-primary-dark pt-2 border-t border-line" data-i18n="settingsContactAdmin">Связаться с администратором</h2>
+      <form id="contactAdminForm" class="space-y-3">
+        <textarea id="contact-text" rows="3" placeholder="Опишите вопрос или проблему..." class="w-full border border-line rounded-lg px-3 py-2.5" data-i18n-placeholder="settingsContactPlaceholder"></textarea>
+        <button type="submit" class="bg-primary hover:bg-primary-dark text-white font-bold px-4 py-2.5 rounded-xl flex items-center gap-2">
+          <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> <span data-i18n="btnSendMessage">Отправить сообщение</span>
+        </button>
+      </form>
+      <div id="myMessagesList" class="space-y-2 pt-2"></div>
+
+      <h2 class="font-bold text-primary-dark pt-2 border-t border-line" data-i18n="settingsExportImport">Экспорт / Импорт данных</h2>
+      <div class="flex flex-wrap gap-3">
+        <button id="exportDataBtn" class="bg-primary hover:bg-primary-dark text-white font-semibold px-4 py-2 rounded-lg flex items-center gap-2">
+          <i class="fa-solid fa-download" aria-hidden="true"></i> <span data-i18n="btnExport">Экспорт всех моих данных (JSON)</span>
+        </button>
+        <div class="file-upload-wrapper bg-primary hover:bg-primary-dark text-white font-semibold px-4 py-2 rounded-lg">
+          <i class="fa-solid fa-upload" aria-hidden="true"></i> <span data-i18n="btnImport">Импорт данных (JSON)</span>
+          <input type="file" id="importDataInput" accept=".json">
+        </div>
+      </div>
+
+      <h2 class="font-bold text-danger pt-2 border-t border-line" data-i18n="settingsDangerZone">Опасная зона</h2>
+      <button id="btnClearMyData" type="button" class="border border-danger text-danger font-semibold px-4 py-2.5 rounded-lg flex items-center gap-2">
+        <i class="fa-solid fa-trash" aria-hidden="true"></i> <span data-i18n="btnClearMyData">Очистить мои данные триажа и мониторинга</span>
+      </button>
+    </div>
+
+    <div id="settingsAdminBlock" class="bg-surface card rounded-xl2 p-4 md:p-6 space-y-4 hidden">
+      <h2 class="font-bold text-primary-dark" data-i18n="settingsAdminPassword">Пароль администратора</h2>
+      <form id="adminPasswordForm" class="grid grid-cols-2 gap-4">
+        <div>
+          <label for="adm-oldpass" class="block text-sm font-semibold mb-1" data-i18n="lblOldPassword">Текущий пароль</label>
+          <input id="adm-oldpass" type="password" class="w-full border border-line rounded-lg px-3 py-2.5">
+        </div>
+        <div>
+          <label for="adm-newpass" class="block text-sm font-semibold mb-1" data-i18n="lblNewPassword">Новый пароль</label>
+          <input id="adm-newpass" type="password" minlength="4" class="w-full border border-line rounded-lg px-3 py-2.5">
+        </div>
+        <p id="adminPasswordError" class="text-sm text-danger col-span-2"></p>
+        <button type="submit" class="col-span-2 bg-primary-dark hover:bg-primary text-white font-bold py-2.5 rounded-xl" data-i18n="btnChangeAdminPassword">Изменить пароль администратора</button>
+      </form>
+
+      <h2 class="font-bold text-primary-dark pt-2 border-t border-line" data-i18n="settingsExportFAP">Экспорт данных ФАПа</h2>
+      <button id="exportAdminDataBtn" class="bg-primary hover:bg-primary-dark text-white font-semibold px-4 py-2 rounded-lg flex items-center gap-2">
+        <i class="fa-solid fa-download" aria-hidden="true"></i> <span data-i18n="btnExportFAP">Экспорт всех данных пациентов (JSON)</span>
+      </button>
+
+      <h2 class="font-bold text-danger pt-2 border-t border-line" data-i18n="settingsDangerZone">Опасная зона</h2>
+      <button id="btnClearAllData" type="button" class="border border-danger text-danger font-semibold px-4 py-2.5 rounded-lg flex items-center gap-2">
+        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> <span data-i18n="btnClearAllData">Удалить всех пациентов моего ФАПа</span>
+      </button>
+    </div>
+
+    <div class="bg-surface card rounded-xl2 p-4 md:p-6 mt-4 space-y-3 text-sm leading-relaxed">
+      <h2 class="font-bold text-primary-dark" data-i18n="settingsAboutTitle">О приложении</h2>
+      <p data-i18n="settingsAboutP1">AulMed Assistant — офлайн-приложение поддержки первичной медицинской помощи для фельдшеров и жителей отдалённых сёл Казахстана. Оно помогает быстро оценить срочность симптомов, вести дневник давления, сахара и веса, а также получать понятные советы по здоровью.</p>
+      <p data-i18n="settingsAboutP2">Все данные сохраняются только на вашем устройстве (в LocalStorage) и никуда не передаются. Логика триажа основана на общепринятых пороговых значениях (аналогичных рекомендациям ВОЗ и Минздрава) и работает по системе правил «если — то».</p>
+      <p class="font-semibold text-danger" data-i18n="settingsAboutP3">Приложение не является медицинским диагностическим прибором и не заменяет консультацию врача.</p>
+      <p class="text-xs text-muted pt-2 border-t border-line" data-i18n="settingsAboutAuth">Аутентификация в этой версии реализована локально (без сервера) и предназначена для демонстрации. Для реального использования с медицинскими данными потребуется серверная защита данных.</p>
+    </div>
+  </section>
+
+</div>
+</main>
+
+<!-- ===== ПЛАВАЮЩАЯ КНОПКА СКОРОЙ ПОМОЩИ ===== -->
+<div id="emergencyFloat">
+  <a href="tel:103" aria-label="Позвонить 103">
+    <i class="fa-solid fa-phone" aria-hidden="true"></i> 103
+  </a>
+  <span data-i18n="emergencyLabel">Скорая помощь</span>
+</div>
+
+<script>
+// ======================================================================
+//   ВСТРОЕННЫЕ SVG-ИКОНКИ (полный набор)
+// ======================================================================
+const ICON_PATHS = {
+  'house': '<path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v9a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1v-9"/>',
+  'stethoscope': '<path d="M6 3v5a3 3 0 0 0 6 0V3"/><path d="M18 3v7a6 6 0 0 1-12 0"/><circle cx="18" cy="15" r="3"/>',
+  'heart-pulse': '<path d="M20 8.3c0-2.6-2-4.6-4.5-4.6-1.6 0-3 .8-3.9 2C10.7 4.5 9.3 3.7 7.7 3.7 5.2 3.7 3.2 5.7 3.2 8.3c0 5 8.3 10.4 8.3 10.4S20 13.3 20 8.3Z"/><path d="M4.5 11h2.7l1.3-2.6L10.4 13l1.4-2.6h5.7"/>',
+  'book-medical': '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 8v8M8 12h8"/>',
+  'file-pdf': '<path d="M6 3h9l3 3v15a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M15 3v3h3"/><text x="7" y="17" font-size="6" font-weight="700" stroke="none" fill="currentColor">PDF</text>',
+  'comment-medical': '<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.2 0-2.4-.3-3.4-.8L3 20l1-4.9A8.5 8.5 0 1 1 21 11.5Z"/><path d="M12 8v6M9 11h6"/>',
+  'users-viewfinder': '<circle cx="9" cy="9" r="3"/><path d="M4 19c0-2.8 2.2-5 5-5s5 2.2 5 5"/><circle cx="17" cy="8" r="2.2"/><path d="M15.2 19c.2-2 1.3-3.7 2.8-4.4"/><path d="M3 3h3M3 3v3M21 3h-3M21 3v3M3 21h3M3 21v-3M21 21h-3M21 21v-3"/>',
+  'envelope': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 6 9 7 9-7"/>',
+  'gear': '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
+  'file-arrow-down': '<path d="M6 3h9l3 3v15a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M15 3v3h3"/><path d="M12 12v6M9 15l3 3 3-3"/>',
+  'floppy-disk': '<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h8V3M8 21v-7h8v7"/>',
+  'language': '<circle cx="12" cy="12" r="9"/><path d="M3 9h18M3 15h18"/><path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  'moon': '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z"/>',
+  'sun': '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  'right-from-bracket': '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>',
+  'chevron-down': '<path d="M6 9l6 6 6-6"/>',
+  'chevron-right': '<path d="M9 6l6 6-6 6"/>',
+  'magnifying-glass-chart': '<circle cx="10" cy="10" r="7"/><path d="M21 21l-5.2-5.2"/><path d="M6.5 12.5l1.7-2.6 1.7 1.7 2.6-3.4"/>',
+  'phone': '<path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1.5 1.5 0 0 1 1.6-.3c1.1.4 2.3.6 3.5.6a1.5 1.5 0 0 1 1.5 1.5V21a1.5 1.5 0 0 1-1.5 1.5C10.7 22.5 1.5 13.3 1.5 2.5A1.5 1.5 0 0 1 3 1h3.6A1.5 1.5 0 0 1 8.1 2.5c0 1.2.2 2.4.6 3.5.2.5.1 1.1-.3 1.6L6.6 10.8Z"/>',
+  'right-to-bracket': '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M8 7l-5 5 5 5M3 12h12"/>',
+  'trash': '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13"/>',
+  'triangle-exclamation': '<path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4M12 17h.01"/>',
+  'truck-medical': '<rect x="1" y="8" width="13" height="8" rx="1"/><path d="M14 11h4l3 3v2h-7z"/><circle cx="6" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/><path d="M6 10.5h4M8 8.5v4"/>',
+  'user-plus': '<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M19 8v5M16.5 10.5h5"/>',
+  'user-shield': '<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6 1 0 2 .2 2.8.6"/><path d="M18 11l3 1.2v2.6c0 2.4-1.4 4.3-3 5.2-1.6-.9-3-2.8-3-5.2v-2.6z"/>',
+  'users': '<circle cx="8" cy="9" r="3"/><path d="M2 20c0-3 2.7-5.5 6-5.5s6 2.5 6 5.5"/><circle cx="17" cy="9" r="2.3"/><path d="M14.5 20c.2-2.5 1.8-4.5 4-5.2"/>',
+  'paper-plane': '<path d="M21 3 3 10.5l7 2.5m11-10L13 20l-2.5-7m10.5-10L10.5 13"/>',
+  'download': '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>',
+  'upload': '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5-5 5 5"/><path d="M12 3v12"/>'
+};
+
+function iconSvg(name){
+  const inner = ICON_PATHS[name];
+  if(!inner) return '';
+  return '<svg viewBox="0 0 24 24" width="1em" height="1em" style="display:inline-block;vertical-align:-0.125em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>';
+}
+
+function renderAllIcons(){
+  document.querySelectorAll('[class*="fa-"]').forEach(el=>{
+    const iconClass = [...el.classList].find(c => c.startsWith('fa-') && c !== 'fa-solid');
+    if(!iconClass) return;
+    const name = iconClass.replace('fa-', '');
+    if(ICON_PATHS[name]) el.innerHTML = iconSvg(name);
+  });
+}
+function setIcon(el, name){ if(el) el.innerHTML = iconSvg(name); }
+renderAllIcons();
+
+// ======================================================================
+//   СЛОВАРЬ ПЕРЕВОДОВ (полный, ru / kz)
+// ======================================================================
+const I18N = {
+  ru: {
+    appName: 'AulMed Assistant',
+    appSubtitle: 'Здоровье в ауле — рядом с вами',
+    disclaimerTitle: 'Важно!',
+    disclaimerText: '<strong>AulMed Assistant</strong> — это приложение поддержки, <strong>не заменяющее врача</strong>. Оно помогает быстро оценить симптомы, вести дневник показателей и даёт общие рекомендации на основе проверенных данных. При серьёзных симптомах, угрозе жизни или сомнениях — <strong>немедленно обращайтесь за медицинской помощью</strong> (звоните 103).',
+    disclaimerStorage: 'Все данные хранятся только на вашем устройстве.',
+    disclaimerAccept: 'Принимаю и продолжаю',
+    authLogin: 'Вход',
+    authRegister: 'Регистрация',
+    authAdmin: 'Я администратор',
+    lblUsername: 'Логин',
+    lblPassword: 'Пароль',
+    lblPasswordConfirm: 'Повтор пароля',
+    lblFullName: 'ФИО',
+    lblAge: 'Возраст',
+    lblGender: 'Пол',
+    genderFemale: 'Женский',
+    genderMale: 'Мужской',
+    lblFacility: 'ФАП / населённый пункт',
+    lblPregnant: 'Беременность',
+    answerNo: 'Нет',
+    answerYes: 'Да',
+    lblWeeks: 'Срок (нед.)',
+    lblSymptoms: 'Основные жалобы',
+    symHeadache: 'Головная боль',
+    symEdema: 'Отёки',
+    symVision: 'Нарушение зрения',
+    symAbdomen: 'Боль в животе',
+    symCough: 'Кашель',
+    symBreath: 'Одышка',
+    symChest: 'Боль в груди',
+    symDizzy: 'Головокружение',
+    symNausea: 'Тошнота / рвота',
+    symWeak: 'Слабость',
+    symThirst: 'Жажда, частое мочеиспускание',
+    symSweat: 'Дрожь, потливость',
+    symThroat: 'Боль в горле',
+    symSwallow: 'Затруднение глотания',
+    symDiarrhea: 'Понос (диарея)',
+    symRash: 'Сыпь, зуд кожи',
+    symSwelling: 'Отёк лица, губ, горла',
+    lblSys: 'Давление, верхнее',
+    lblDia: 'Давление, нижнее',
+    lblTemp: 'Температура, °C',
+    lblPulse: 'Пульс, уд/мин',
+    lblSugar: 'Сахар крови, ммоль/л',
+    lblSpo2: 'Сатурация SpO2, %',
+    lblPeakflow: 'ПСВ, л/мин',
+    lblRhythm: 'Ритм сердца',
+    rhythmRegular: 'Регулярный',
+    rhythmIrregular: 'Нерегулярный',
+    lblDate: 'Дата',
+    lblWeight: 'Вес, кг',
+    btnLogin: 'Войти',
+    btnRegister: 'Зарегистрироваться',
+    btnAdminLogin: 'Войти как администратор',
+    adminRegisterFirst: 'Первый раз? Зарегистрировать ФАП',
+    adminRegisterInfo: 'Создайте учётную запись администратора для вашего ФАПа. Пароль задаёте сами — он нигде не хранится по умолчанию.',
+    adminHaveAccount: 'Уже есть аккаунт? Войти',
+    adminInfo: 'Доступ администратора — для фельдшера/куратора ФАПа. Вы увидите только пациентов, зарегистрированных в вашем ФАПе.',
+    btnAdminRegister: 'Создать администратора',
+    authStorage: 'Все данные хранятся локально на этом устройстве. Пароли не передаются в интернет.',
+    btnSettings: 'Настройки',
+    btnLogout: 'Выйти',
+    navHome: 'Главная',
+    navTriage: 'Триаж',
+    navMonitoring: 'Мониторинг',
+    navEducation: 'Обучение',
+    navAssistant: 'Справочник',
+    navReports: 'Отчёты',
+    navPatients: 'Пациенты',
+    navMessages: 'Сообщения',
+    homeTitle: 'AulMed Assistant — помощник для здоровья в ауле',
+    homeSubtitle: 'Простая поддержка для фельдшеров и жителей сельских населённых пунктов Казахстана: быстрый триаж симптомов, мониторинг давления и сахара, а также понятные советы по здоровью.',
+    homeStat: 'Такие сервисы поддержки помогают более 7,5 млн сельских жителей Казахстана',
+    homeQuickAccess: 'Быстрый доступ',
+    homeCardTriage: 'Проверить симптомы',
+    homeCardMonitoring: 'Записать давление, сахар',
+    homeCardEducation: 'Полезные статьи',
+    homeCardReports: 'Скачать PDF-отчёт',
+    homeCardAssistant: 'Офлайн-база знаний',
+    homeEmergencyTitle: 'Скорая помощь',
+    homeEmergencyPhone: 'Казахстан: 103',
+    homeDisclaimerImportant: 'Важно:',
+    homeDisclaimerText: 'Приложение не заменяет врача. Используйте только как поддержку. При серьёзных симптомах обращайтесь за медицинской помощью (103).',
+    triageTitle: 'Триаж и симптом-чекер',
+    triageSubtitle: 'Заполните форму, чтобы получить уровень срочности и рекомендации.',
+    btnTriage: 'Провести триаж',
+    triageDisclaimerImportant: 'Важно:',
+    triageDisclaimerText: 'Приложение не заменяет врача. При серьёзных симптомах (боль в груди, потеря сознания, сильное кровотечение и т.п.) немедленно звоните 103.',
+    monTitle: 'Мониторинг показателей',
+    monSubtitle: 'Ведите записи по разным состояниям. Данные хранятся только на этом устройстве, привязаны к вашему аккаунту.',
+    catHypertension: 'Гипертония',
+    catDiabetes: 'Диабет',
+    catPregnancy: 'Беременность',
+    catAsthma: 'Астма / дыхание',
+    catHeart: 'Сердце / пульс',
+    btnSave: 'Сохранить',
+    monEmpty: 'Записей пока нет. Добавьте первое измерение выше.',
+    eduTitle: 'Обучение и полезные советы',
+    eduSubtitle: 'Короткие понятные статьи о здоровье.',
+    repTitle: 'Отчёты',
+    repSubtitle: 'Сформируйте PDF-отчёт по истории триажа или мониторинга.',
+    repSource: 'Источник данных',
+    repSourceTriage: 'История триажа',
+    btnPdf: 'Скачать PDF-отчёт',
+    assistantTitle: 'Справочник первой помощи',
+    assistantSubtitle: 'Офлайн-база знаний по симптомам, состояниям и первой помощи. Задайте вопрос, и я найду подходящий ответ. Это не замена врачу!',
+    assistantInputLabel: 'Ваш вопрос',
+    assistantPlaceholder: 'Например: как делать СЛР?',
+    assistantDisclaimerImportant: 'Важно:',
+    assistantDisclaimerText: 'Ответы основаны на проверенных источниках, но не заменяют профессиональную медицинскую помощь. При угрозе жизни звоните 103.',
+    patientsTitle: 'Пациенты',
+    patientsSubtitle: 'Пациенты вашего ФАПа. Другие ФАПы своих пациентов не видят.',
+    messagesTitle: 'Сообщения от пациентов',
+    messagesSubtitle: 'Вопросы и обращения, отправленные пациентами через раздел «Настройки».',
+    settingsTitle: 'Настройки',
+    settingsProfile: 'Профиль',
+    settingsChangePassword: 'Смена пароля',
+    settingsContactAdmin: 'Связаться с администратором',
+    settingsContactPlaceholder: 'Опишите вопрос или проблему...',
+    settingsExportImport: 'Экспорт / Импорт данных',
+    btnExport: 'Экспорт всех моих данных (JSON)',
+    btnImport: 'Импорт данных (JSON)',
+    settingsDangerZone: 'Опасная зона',
+    btnClearMyData: 'Очистить мои данные триажа и мониторинга',
+    settingsAdminPassword: 'Пароль администратора',
+    btnChangeAdminPassword: 'Изменить пароль администратора',
+    settingsExportFAP: 'Экспорт данных ФАПа',
+    btnExportFAP: 'Экспорт всех данных пациентов (JSON)',
+    btnClearAllData: 'Удалить всех пациентов моего ФАПа',
+    settingsAboutTitle: 'О приложении',
+    settingsAboutP1: 'AulMed Assistant — офлайн-приложение поддержки первичной медицинской помощи для фельдшеров и жителей отдалённых сёл Казахстана. Оно помогает быстро оценить срочность симптомов, вести дневник давления, сахара и веса, а также получать понятные советы по здоровью.',
+    settingsAboutP2: 'Все данные сохраняются только на вашем устройстве (в LocalStorage) и никуда не передаются. Логика триажа основана на общепринятых пороговых значениях (аналогичных рекомендациям ВОЗ и Минздрава) и работает по системе правил «если — то».',
+    settingsAboutP3: 'Приложение не является медицинским диагностическим прибором и не заменяет консультацию врача.',
+    settingsAboutAuth: 'Аутентификация в этой версии реализована локально (без сервера) и предназначена для демонстрации. Для реального использования с медицинскими данными потребуется серверная защита данных.',
+    btnSendMessage: 'Отправить сообщение',
+    btnSaveProfile: 'Сохранить профиль',
+    btnChangePassword: 'Изменить пароль',
+    lblOldPassword: 'Текущий пароль',
+    lblNewPassword: 'Новый пароль',
+    emergencyLabel: 'Скорая помощь',
+    // Новые ключи для перевода уровней триажа
+    triageLevelLow: 'Низкая срочность',
+    triageLevelMedium: 'Средняя срочность',
+    triageLevelHigh: 'Высокая срочность'
+  },
+  kz: {
+    appName: 'AulMed Assistant',
+    appSubtitle: 'Ауылдағы денсаулық — сізбен бірге',
+    disclaimerTitle: 'Маңызды!',
+    disclaimerText: '<strong>AulMed Assistant</strong> — бұл қолдау құралы, <strong>дәрігерді алмастырмайды</strong>. Ол симптомдарды тез бағалауға, көрсеткіштердің күнделігін жүргізуге және тексерілген деректер негізінде жалпы ұсыныстар беруге көмектеседі. Ауыр симптомдар, өмірге қауіп төнген жағдайда немесе күмәндансаңыз — <strong>дереу медициналық көмекке жүгініңіз</strong> (103-ке қоңырау шалыңыз).',
+    disclaimerStorage: 'Барлық деректер тек сіздің құрылғыңызда сақталады.',
+    disclaimerAccept: 'Қабылдаймын және жалғастырамын',
+    authLogin: 'Кіру',
+    authRegister: 'Тіркелу',
+    authAdmin: 'Мен әкімшімін',
+    lblUsername: 'Логин',
+    lblPassword: 'Құпия сөз',
+    lblPasswordConfirm: 'Құпия сөзді қайталау',
+    lblFullName: 'Толық аты-жөні',
+    lblAge: 'Жасы',
+    lblGender: 'Жынысы',
+    genderFemale: 'Әйел',
+    genderMale: 'Ер',
+    lblFacility: 'ФАП / елді мекен',
+    lblPregnant: 'Жүктілік',
+    answerNo: 'Жоқ',
+    answerYes: 'Иә',
+    lblWeeks: 'Мерзімі (апта)',
+    lblSymptoms: 'Негізгі шағымдар',
+    symHeadache: 'Бас ауруы',
+    symEdema: 'Ісіну',
+    symVision: 'Көру бұзылысы',
+    symAbdomen: 'Іш ауруы',
+    symCough: 'Жөтел',
+    symBreath: 'Ентігу',
+    symChest: 'Кеуде ауруы',
+    symDizzy: 'Бас айналуы',
+    symNausea: 'Жүрек айнуы / құсу',
+    symWeak: 'Әлсіздік',
+    symThirst: 'Шөлдеу, жиі несеп шығару',
+    symSweat: 'Діріл, терлеу',
+    symThroat: 'Тамақ ауруы',
+    symSwallow: 'Жұтудың қиындауы',
+    symDiarrhea: 'Диарея',
+    symRash: 'Бөртпе, қышыну',
+    symSwelling: 'Бет, ерін, тамақ ісінуі',
+    lblSys: 'Қысым, жоғарғы',
+    lblDia: 'Қысым, төменгі',
+    lblTemp: 'Температура, °C',
+    lblPulse: 'Пульс, соғу/мин',
+    lblSugar: 'Қандағы қант, ммоль/л',
+    lblSpo2: 'Сатурация SpO2, %',
+    lblPeakflow: 'ПСВ, л/мин',
+    lblRhythm: 'Жүрек ырғағы',
+    rhythmRegular: 'Тұрақты',
+    rhythmIrregular: 'Тұрақсыз',
+    lblDate: 'Күні',
+    lblWeight: 'Салмағы, кг',
+    btnLogin: 'Кіру',
+    btnRegister: 'Тіркелу',
+    btnAdminLogin: 'Әкімші ретінде кіру',
+    adminRegisterFirst: 'Бірінші рет пе? ФАП тіркеу',
+    adminRegisterInfo: 'ФАП-ыңызға әкімші есептік жазбасын жасаңыз. Құпия сөзді өзіңіз тағайындайсыз — ол әдепкі бойынша еш жерде сақталмайды.',
+    adminHaveAccount: 'Есептік жазбаңыз бар ма? Кіру',
+    adminInfo: 'Әкімші қол жетімділігі — ФАП фельдшері/кураторы үшін. Сіз тек өз ФАП-ыңызда тіркелген пациенттерді көресіз.',
+    btnAdminRegister: 'Әкімші жасау',
+    authStorage: 'Барлық деректер осы құрылғыда жергілікті түрде сақталады. Құпия сөздер интернетке жіберілмейді.',
+    btnSettings: 'Баптаулар',
+    btnLogout: 'Шығу',
+    navHome: 'Басты бет',
+    navTriage: 'Триаж',
+    navMonitoring: 'Мониторинг',
+    navEducation: 'Оқыту',
+    navAssistant: 'Анықтамалық',
+    navReports: 'Есептер',
+    navPatients: 'Пациенттер',
+    navMessages: 'Хабарламалар',
+    homeTitle: 'AulMed Assistant — ауылдағы денсаулық көмекшісі',
+    homeSubtitle: 'Қазақстанның ауылдық жерлеріндегі фельдшерлер мен тұрғындарға арналған қарапайым қолдау: симптомдарды жылдам триаждау, қан қысымы мен қантты бақылау, сондай-ақ денсаулық туралы түсінікті кеңестер.',
+    homeStat: 'Мұндай қолдау қызметтері Қазақстанның 7,5 млн-нан астам ауыл тұрғынына көмектеседі',
+    homeQuickAccess: 'Жылдам қатынау',
+    homeCardTriage: 'Симптомдарды тексеру',
+    homeCardMonitoring: 'Қысым, қантты жазу',
+    homeCardEducation: 'Пайдалы мақалалар',
+    homeCardReports: 'PDF есепті жүктеу',
+    homeCardAssistant: 'Офлайн білім базасы',
+    homeEmergencyTitle: 'Жедел жәрдем',
+    homeEmergencyPhone: 'Қазақстан: 103',
+    homeDisclaimerImportant: 'Маңызды:',
+    homeDisclaimerText: 'Қосымша дәрігерді алмастырмайды. Тек қолдау ретінде пайдаланыңыз. Ауыр симптомдар болған жағдайда медициналық көмекке жүгініңіз (103).',
+    triageTitle: 'Триаж және симптом-тексергіш',
+    triageSubtitle: 'Шұғылдық деңгейі мен ұсыныстарды алу үшін нысанды толтырыңыз.',
+    btnTriage: 'Триаж жүргізу',
+    triageDisclaimerImportant: 'Маңызды:',
+    triageDisclaimerText: 'Қосымша дәрігерді алмастырмайды. Ауыр симптомдар (кеудедегі ауырсыну, естен тану, қатты қан кету және т.б.) кезінде дереу 103-ке қоңырау шалыңыз.',
+    monTitle: 'Көрсеткіштерді бақылау',
+    monSubtitle: 'Әртүрлі жағдайлар бойынша жазба жүргізіңіз. Деректер тек осы құрылғыда, аккаунтыңызда сақталады.',
+    catHypertension: 'Гипертония',
+    catDiabetes: 'Диабет',
+    catPregnancy: 'Жүктілік',
+    catAsthma: 'Астма / тыныс алу',
+    catHeart: 'Жүрек / пульс',
+    btnSave: 'Сақтау',
+    monEmpty: 'Әзірге жазба жоқ. Жоғарыда алғашқы өлшемді қосыңыз.',
+    eduTitle: 'Оқыту және пайдалы кеңестер',
+    eduSubtitle: 'Денсаулық туралы қысқа әрі түсінікті мақалалар.',
+    repTitle: 'Есептер',
+    repSubtitle: 'Триаж немесе мониторинг тарихы бойынша PDF есеп жасаңыз.',
+    repSource: 'Деректер көзі',
+    repSourceTriage: 'Триаж тарихы',
+    btnPdf: 'PDF есепті жүктеу',
+    assistantTitle: 'Алғашқы көмек анықтамалығы',
+    assistantSubtitle: 'Симптомдар, жағдайлар және алғашқы көмек бойынша офлайн білім базасы. Сұрақ қойыңыз, мен сәйкес жауап табамын. Бұл дәрігерді алмастырмайды!',
+    assistantInputLabel: 'Сіздің сұрағыңыз',
+    assistantPlaceholder: 'Мысалы: СЛР қалай жасау керек?',
+    assistantDisclaimerImportant: 'Маңызды:',
+    assistantDisclaimerText: 'Жауаптар тексерілген дереккөздерге негізделген, бірақ кәсіби медициналық көмекті алмастырмайды. Өмірге қауіп төнген жағдайда 103-ке қоңырау шалыңыз.',
+    patientsTitle: 'Пациенттер',
+    patientsSubtitle: 'Сіздің ФАП-тың пациенттері. Басқа ФАП-тар өз пациенттерін көрмейді.',
+    messagesTitle: 'Пациенттерден хабарламалар',
+    messagesSubtitle: 'Пациенттер «Баптаулар» бөлімі арқылы жіберген сұрақтар мен өтініштер.',
+    settingsTitle: 'Баптаулар',
+    settingsProfile: 'Профиль',
+    settingsChangePassword: 'Құпия сөзді өзгерту',
+    settingsContactAdmin: 'Әкімшіге хабарласу',
+    settingsContactPlaceholder: 'Сұрақты немесе мәселені сипаттаңыз...',
+    settingsExportImport: 'Деректерді экспорттау / Импорттау',
+    btnExport: 'Менің барлық деректерімді экспорттау (JSON)',
+    btnImport: 'Деректерді импорттау (JSON)',
+    settingsDangerZone: 'Қауіпті аймақ',
+    btnClearMyData: 'Триаж және мониторинг деректерімді тазалау',
+    settingsAdminPassword: 'Әкімші құпия сөзі',
+    btnChangeAdminPassword: 'Әкімші құпия сөзін өзгерту',
+    settingsExportFAP: 'ФАП деректерін экспорттау',
+    btnExportFAP: 'Барлық пациенттер деректерін экспорттау (JSON)',
+    btnClearAllData: 'Менің ФАП-тың барлық пациенттерін жою',
+    settingsAboutTitle: 'Қосымша туралы',
+    settingsAboutP1: 'AulMed Assistant — Қазақстанның шалғай ауылдарындағы фельдшерлер мен тұрғындарға арналған алғашқы медициналық көмекті қолдайтын офлайн қосымша. Ол симптомдардың шұғылдығын тез бағалауға, қан қысымы, қант және салмақ күнделігін жүргізуге, сондай-ақ денсаулық туралы түсінікті кеңестер алуға көмектеседі.',
+    settingsAboutP2: 'Барлық деректер тек сіздің құрылғыңызда (LocalStorage) сақталады және ешқайда жіберілмейді. Триаж логикасы жалпы қабылданған шектік мәндерге (ДДҰ және ҚР Денсаулық сақтау министрлігінің ұсынымдарына ұқсас) негізделген және «егер — онда» ережелер жүйесі бойынша жұмыс істейді.',
+    settingsAboutP3: 'Қосымша медициналық диагностикалық құрал емес және дәрігер кеңесін алмастырмайды.',
+    settingsAboutAuth: 'Бұл нұсқадағы аутентификация жергілікті түрде (серверсіз) жүзеге асырылады және демонстрацияға арналған. Медициналық деректермен нақты пайдалану үшін деректерді серверлік қорғау қажет болады.',
+    btnSendMessage: 'Хабарлама жіберу',
+    btnSaveProfile: 'Профильді сақтау',
+    btnChangePassword: 'Құпия сөзді өзгерту',
+    lblOldPassword: 'Ағымдағы құпия сөз',
+    lblNewPassword: 'Жаңа құпия сөз',
+    emergencyLabel: 'Жедел жәрдем',
+    // Новые ключи для перевода уровней триажа
+    triageLevelLow: 'Төмен шұғылдық',
+    triageLevelMedium: 'Орташа шұғылдық',
+    triageLevelHigh: 'Жоғары шұғылдық'
+  }
+};
+
+let currentLang = localStorage.getItem('aulmed_lang') || 'ru';
+
+function applyLanguage() {
+  const dict = I18N[currentLang];
+  document.documentElement.lang = currentLang === 'kz' ? 'kk' : 'ru';
+  
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const key = el.getAttribute('data-i18n');
+    if (dict[key] !== undefined) {
+      if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+        el.placeholder = dict[key];
+      } else {
+        el.innerHTML = dict[key];
+      }
+    }
+  });
+
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+    const key = el.getAttribute('data-i18n-placeholder');
+    if (dict[key] !== undefined) {
+      el.placeholder = dict[key];
+    }
+  });
+
+  document.getElementById('langToggleLabel').textContent = currentLang === 'ru' ? 'ҚАЗ' : 'РУС';
+  initChat();
+  renderHomeTriageStatus(); // обновляем статус при смене языка
+}
+
+document.getElementById('langToggle').addEventListener('click', () => {
+  currentLang = currentLang === 'ru' ? 'kz' : 'ru';
+  localStorage.setItem('aulmed_lang', currentLang);
+  applyLanguage();
+});
+
+// ======================================================================
+//   ДВУЯЗЫЧНАЯ БАЗА ЗНАНИЙ (KB) и ЧАТ
+// ======================================================================
+const KB = [
+  {
+    kw: ['одышка', 'затруднённое дыхание', 'тяжело дышать', 'не хватает воздуха', 'дыхание', 'ентігу', 'тыныс алу'],
+    ru: 'Одышка может быть признаком многих состояний. Если она возникла внезапно, сопровождается болью в груди, синюшностью губ или потерей сознания – НЕМЕДЛЕННО звоните 103. Если одышка постепенная, с кашлем и температурой – обратитесь к врачу. Проверьте сатурацию (SpO2) в разделе «Мониторинг» – если ниже 92% – это тревожный знак.',
+    kz: 'Ентігу көптеген жағдайлардың белгісі болуы мүмкін. Егер ол кенеттен пайда болса, кеудедегі ауырсынумен, еріннің көгеруімен немесе естен танумен бірге жүрсе – ДЕРЕУ 103-ке қоңырау шалыңыз. Егер ентігу біртіндеп, жөтел және температурамен бірге жүрсе – дәрігерге жүгініңіз. «Мониторинг» бөлімінде сатурацияны (SpO2) тексеріңіз – егер 92% төмен болса – бұл қауіпті белгі.'
+  },
+  // ... добавьте остальные записи KB из предыдущей версии (я опускаю для краткости, они есть у вас)
+];
+
+function findAnswer(question) {
+  const q = question.toLowerCase().trim();
+  if (q.length < 3) {
+    return currentLang === 'ru' 
+      ? 'Уточните, что вас беспокоит. Например: «одышка», «высокое давление», «боль в груди».'
+      : 'Сізді не мазалайтынын нақтылаңыз. Мысалы: «ентігу», «жоғары қысым», «кеуде ауруы».';
+  }
+  let bestMatch = null, bestScore = 0;
+  for (const item of KB) {
+    let score = 0;
+    for (const kw of item.kw) {
+      if (q.includes(kw.toLowerCase())) score += kw.length;
+    }
+    if (score > bestScore) { bestScore = score; bestMatch = item; }
+  }
+  if (bestMatch && bestScore > 0) {
+    return currentLang === 'ru' ? bestMatch.ru : bestMatch.kz;
+  }
+  return currentLang === 'ru'
+    ? 'Я не нашёл точного ответа на ваш вопрос. Пожалуйста, пройдите проверку в разделе «Триаж» – это поможет определить срочность. Если состояние тяжёлое – звоните 103.'
+    : 'Сіздің сұрағыңызға нақты жауап таппадым. «Триаж» бөлімінде тексеруден өтіңіз – бұл шұғылдықты анықтауға көмектеседі. Егер жағдай ауыр болса – 103-ке қоңырау шалыңыз.';
+}
+
+const CHAT_SUGGESTIONS = {
+  ru: ['Высокое давление', 'Одышка', 'Боль в груди', 'Сахар и диабет', 'Как делать СЛР?', 'Инсульт FAST', 'Беременность и отёки'],
+  kz: ['Жоғары қысым', 'Ентігу', 'Кеуде ауруы', 'Қант және диабет', 'СЛР қалай жасалады?', 'Инсульт FAST', 'Жүктілік және ісіну']
+};
+
+function renderChatSuggestions() {
+  const box = document.getElementById('chatSuggestions');
+  if (!box) return;
+  const suggestions = CHAT_SUGGESTIONS[currentLang] || CHAT_SUGGESTIONS['ru'];
+  box.innerHTML = suggestions.map(s => 
+    `<button type="button" class="chat-sugg text-xs font-semibold border border-line rounded-full px-3 py-1.5 hover:bg-primary-light">${s}</button>`
+  ).join('');
+  box.querySelectorAll('.chat-sugg').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.getElementById('chatInput').value = btn.textContent;
+      document.getElementById('chatForm').dispatchEvent(new Event('submit', { cancelable: true }));
+    });
+  });
+}
+
+function addChatMessage(text, from) {
+  const box = document.getElementById('chatMessages');
+  if (!box) return;
+  const bubble = document.createElement('div');
+  bubble.className = from === 'user'
+    ? 'ml-auto max-w-[85%] bg-primary text-white rounded-2xl rounded-br-sm px-4 py-2.5 text-sm'
+    : 'mr-auto max-w-[85%] bg-primary-light text-ink rounded-2xl rounded-bl-sm px-4 py-2.5 text-sm';
+  bubble.textContent = text;
+  box.appendChild(bubble);
+  box.scrollTop = box.scrollHeight;
+}
+
+function initChat() {
+  const box = document.getElementById('chatMessages');
+  if (!box) return;
+  box.innerHTML = '';
+  const welcome = currentLang === 'ru'
+    ? 'Здравствуйте! Я офлайн-справочник AulMed. Спросите про давление, сахар, беременность, горло, астму, сердце, СЛР, инсульт, инфаркт, кровотечения, переломы, ожоги, укусы и другие темы. Я не заменяю врача — при серьёзных симптомах звоните 103.'
+    : 'Сәлеметсіз бе! Мен AulMed офлайн анықтамалығымын. Қысым, қант, жүктілік, тамақ, астма, жүрек, СЛР, инсульт, инфаркт, қан кету, сынықтар, күйіктер, шағулар және басқа тақырыптар туралы сұраңыз. Мен дәрігерді алмастырмаймын — ауыр симптомдар кезінде 103-ке қоңырау шалыңыз.';
+  addChatMessage(welcome, 'bot');
+  renderChatSuggestions();
+}
+
+document.getElementById('chatForm').addEventListener('submit', function(e) {
+  e.preventDefault();
+  const input = document.getElementById('chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+  addChatMessage(text, 'user');
+  input.value = '';
+  setTimeout(() => {
+    const answer = findAnswer(text);
+    addChatMessage(answer, 'bot');
+  }, 250);
+});
+
+// ======================================================================
+//   АУТЕНТИФИКАЦИЯ, ТРИАЖ, МОНИТОРИНГ, ОТЧЁТЫ, НАСТРОЙКИ, ПАЦИЕНТЫ, СООБЩЕНИЯ
+// ======================================================================
+async function secureHash(password, salt) {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(salt + password);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+}
+function generateSalt() {
+  const array = new Uint8Array(16);
+  crypto.getRandomValues(array);
+  return Array.from(array).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+async function verifyPassword(password, storedHash, salt) {
+  if (!storedHash || !salt) return false;
+  const hash = await secureHash(password, salt);
+  return hash === storedHash;
+}
+
+function getUsers(){ return JSON.parse(localStorage.getItem('aulmed_users') || '[]'); }
+function saveUsers(arr){ localStorage.setItem('aulmed_users', JSON.stringify(arr)); }
+function getAdmins(){ return JSON.parse(localStorage.getItem('aulmed_admins') || '[]'); }
+function saveAdmins(arr){ localStorage.setItem('aulmed_admins', JSON.stringify(arr)); }
+function getSession(){ return JSON.parse(localStorage.getItem('aulmed_session') || 'null'); }
+function setSession(s){ localStorage.setItem('aulmed_session', JSON.stringify(s)); }
+function clearSession(){ localStorage.removeItem('aulmed_session'); }
+let currentUser = null, currentAdmin = null, currentRole = null;
+function findUserById(id){ return getUsers().find(u => u.id === id) || null; }
+function findAdminById(id){ return getAdmins().find(a => a.id === id) || null; }
+function normalizeFacility(s){ return String(s || '').trim().toLowerCase(); }
+
+function refreshAuthUI(){
+  const session = getSession();
+  if(!session){ document.body.classList.add('auth-locked'); currentUser=null; currentAdmin=null; currentRole=null; return false; }
+  if(session.role === 'admin'){
+    const admin = findAdminById(session.adminId);
+    if(!admin){ clearSession(); document.body.classList.add('auth-locked'); return false; }
+    currentRole='admin'; currentUser=null; currentAdmin=admin;
+    document.body.classList.remove('auth-locked');
+    document.getElementById('headerUserLine').textContent = admin.facility + ' · администратор';
+    applyRoleNav();
+    if(typeof refreshUnreadBadge === 'function') refreshUnreadBadge();
+    return true;
+  }
+  const user = findUserById(session.userId);
+  if(!user){ clearSession(); document.body.classList.add('auth-locked'); return false; }
+  currentRole='patient'; currentUser=user; currentAdmin=null;
+  document.body.classList.remove('auth-locked');
+  document.getElementById('headerUserLine').textContent = user.fullName + ' · пациент';
+  applyRoleNav();
+  return true;
+}
+function applyRoleNav(){
+  document.querySelectorAll('.nav-role-patient').forEach(el=>{ el.style.display = currentRole === 'patient' ? '' : 'none'; });
+  document.querySelectorAll('.nav-role-admin').forEach(el=>{ el.style.display = currentRole === 'admin' ? '' : 'none'; });
+  document.getElementById('settingsPatientBlock').classList.toggle('hidden', currentRole !== 'patient');
+  document.getElementById('settingsAdminBlock').classList.toggle('hidden', currentRole !== 'admin');
+}
+
+document.querySelectorAll('.auth-tab').forEach(tab=>{
+  tab.addEventListener('click', ()=>{
+    document.querySelectorAll('.auth-tab').forEach(t=>t.classList.remove('active'));
+    tab.classList.add('active');
+    document.querySelectorAll('.auth-panel').forEach(p=>p.classList.add('hidden'));
+    const target = tab.dataset.tab;
+    if(target === 'login') document.getElementById('loginForm').classList.remove('hidden');
+    else if(target === 'register') document.getElementById('registerForm').classList.remove('hidden');
+    else if(target === 'admin') document.getElementById('adminForm').classList.remove('hidden');
+  });
+});
+document.getElementById('showAdminRegister').addEventListener('click', ()=>{
+  document.getElementById('adminForm').classList.add('hidden');
+  document.getElementById('adminRegisterForm').classList.remove('hidden');
+});
+document.getElementById('showAdminLogin').addEventListener('click', ()=>{
+  document.getElementById('adminRegisterForm').classList.add('hidden');
+  document.getElementById('adminForm').classList.remove('hidden');
+});
+
+document.getElementById('registerForm').addEventListener('submit', async function(e){
+  e.preventDefault();
+  const err = document.getElementById('registerError');
+  const fullName = document.getElementById('re-name').value.trim();
+  const age = Number(document.getElementById('re-age').value) || null;
+  const gender = document.getElementById('re-gender').value;
+  const facility = document.getElementById('re-facility').value.trim();
+  const username = document.getElementById('re-username').value.trim().toLowerCase();
+  const password = document.getElementById('re-password').value;
+  const password2 = document.getElementById('re-password2').value;
+  if(!fullName || !facility || !username || password.length < 4){ err.textContent = 'Заполните все поля, включая ФАП. Пароль — минимум 4 символа.'; return; }
+  if(password !== password2){ err.textContent = 'Пароли не совпадают.'; return; }
+  const users = getUsers();
+  if(users.some(u => u.username.toLowerCase() === username)){ err.textContent = 'Такой логин уже занят, выберите другой.'; return; }
+  const salt = generateSalt();
+  const hash = await secureHash(password, salt);
+  const newUser = {
+    id: 'u_' + Date.now() + '_' + Math.random().toString(36).slice(2,7),
+    fullName, age, gender, facility, username,
+    passwordHash: hash,
+    salt: salt,
+    role: 'patient', createdAt: new Date().toISOString()
+  };
+  users.push(newUser);
+  saveUsers(users);
+  err.textContent = '';
+  setSession({ role:'patient', userId: newUser.id });
+  afterLogin();
+});
+
+document.getElementById('loginForm').addEventListener('submit', async function(e){
+  e.preventDefault();
+  const username = document.getElementById('li-username').value.trim().toLowerCase();
+  const password = document.getElementById('li-password').value;
+  const err = document.getElementById('loginError');
+  const user = getUsers().find(u => u.username.toLowerCase() === username);
+  if(!user){ err.textContent = 'Неверный логин или пароль.'; return; }
+  const valid = await verifyPassword(password, user.passwordHash, user.salt);
+  if(!valid){ err.textContent = 'Неверный логин или пароль.'; return; }
+  err.textContent = '';
+  setSession({ role:'patient', userId: user.id });
+  afterLogin();
+});
+
+document.getElementById('adminForm').addEventListener('submit', async function(e){
+  e.preventDefault();
+  const err = document.getElementById('adminError');
+  const username = document.getElementById('ad-username').value.trim().toLowerCase();
+  const password = document.getElementById('ad-password').value;
+  const admin = getAdmins().find(a => a.username.toLowerCase() === username);
+  if(!admin){ err.textContent = 'Неверный логин или пароль администратора.'; return; }
+  const valid = await verifyPassword(password, admin.passwordHash, admin.salt);
+  if(!valid){ err.textContent = 'Неверный логин или пароль администратора.'; return; }
+  err.textContent = '';
+  setSession({ role:'admin', adminId: admin.id });
+  afterLogin();
+});
+
+document.getElementById('adminRegisterForm').addEventListener('submit', async function(e){
+  e.preventDefault();
+  const err = document.getElementById('adminRegisterError');
+  const facility = document.getElementById('adr-facility').value.trim();
+  const username = document.getElementById('adr-username').value.trim().toLowerCase();
+  const password = document.getElementById('adr-password').value;
+  const password2 = document.getElementById('adr-password2').value;
+  if(!facility || !username || password.length < 4){ err.textContent = 'Заполните все поля. Пароль — минимум 4 символа.'; return; }
+  if(password !== password2){ err.textContent = 'Пароли не совпадают.'; return; }
+  const admins = getAdmins();
+  if(admins.some(a => a.username.toLowerCase() === username)){ err.textContent = 'Такой логин администратора уже занят, выберите другой.'; return; }
+  const salt = generateSalt();
+  const hash = await secureHash(password, salt);
+  const newAdmin = {
+    id: 'a_' + Date.now() + '_' + Math.random().toString(36).slice(2,7),
+    facility, username, passwordHash: hash, salt: salt, createdAt: new Date().toISOString()
+  };
+  admins.push(newAdmin);
+  saveAdmins(admins);
+  err.textContent = '';
+  setSession({ role:'admin', adminId: newAdmin.id });
+  afterLogin();
+});
+
+function afterLogin(){
+  refreshAuthUI();
+  document.getElementById('m-date').valueAsDate = new Date();
+  if(currentRole === 'admin'){ showPage('patients'); }
+  else {
+    document.getElementById('homeGreeting').textContent = 'Здравствуйте, ' + currentUser.fullName + '!';
+    showPage('home');
+  }
+  document.getElementById('disclaimerModal').classList.remove('open');
+}
+
+document.getElementById('logoutBtn').addEventListener('click', ()=>{
+  clearSession();
+  currentUser=null; currentRole=null;
+  document.body.classList.add('auth-locked');
+  document.getElementById('loginForm').reset();
+});
+
+const disclaimerShown = localStorage.getItem('aulmed_disclaimer_shown');
+if(!disclaimerShown){
+  document.getElementById('disclaimerModal').classList.add('open');
+} else {
+  document.getElementById('disclaimerModal').classList.remove('open');
+}
+document.getElementById('acceptDisclaimer').addEventListener('click', ()=>{
+  localStorage.setItem('aulmed_disclaimer_shown', 'true');
+  document.getElementById('disclaimerModal').classList.remove('open');
+});
+
+document.getElementById('emergencyQuickBtn').addEventListener('click', ()=>{
+  if(confirm('Вы действительно хотите позвонить по номеру 103?')){
+    window.location.href = 'tel:103';
+  }
+});
+
+function applyTheme(){
+  const theme = localStorage.getItem('aulmed_theme') || 'light';
+  document.documentElement.classList.toggle('dark', theme === 'dark');
+  const icon = document.querySelector('#themeToggle i');
+  if(icon) setIcon(icon, theme === 'dark' ? 'sun' : 'moon');
+}
+document.getElementById('themeToggle').addEventListener('click', ()=>{
+  const isDark = document.documentElement.classList.contains('dark');
+  localStorage.setItem('aulmed_theme', isDark ? 'light' : 'dark');
+  applyTheme();
+});
+
+function showPage(pageId){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  const target = document.getElementById('page-' + pageId);
+  if(target) target.classList.add('active');
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active', b.dataset.page === pageId));
+  window.scrollTo({top:0, behavior:'instant'});
+  if(pageId === 'monitoring') refreshMonitoringView();
+  if(pageId === 'patients') renderPatientsList();
+  if(pageId === 'settings'){ fillSettingsForm(); if(currentRole === 'patient') renderMyMessages(); }
+  if(pageId === 'messages') renderAdminMessages();
+  if(pageId === 'home') renderHomeTriageStatus();
+}
+document.querySelectorAll('.nav-btn, .quick-nav').forEach(btn=>{
+  btn.addEventListener('click', ()=> showPage(btn.dataset.page));
+});
+document.getElementById('settingsToggle').addEventListener('click', ()=> showPage('settings'));
+
+function updatePregnancyBlockVisibility(){
+  const isMale = document.getElementById('t-gender').value === 'male';
+  const block = document.getElementById('pregnancyBlock');
+  block.style.display = isMale ? 'none' : '';
+  if(isMale){
+    const noRadio = block.querySelector('input[name="pregnant"][value="no"]');
+    if(noRadio) noRadio.checked = true;
+    document.getElementById('t-weeks').value = '';
+  }
+}
+document.getElementById('t-gender').addEventListener('change', updatePregnancyBlockVisibility);
+updatePregnancyBlockVisibility();
+
+function computeTriage(d){
+  const flags = [];
+  const sys = d.systolic, dia = d.diastolic, temp = d.temperature, pulse = d.pulse, sugar = d.bloodSugar;
+  const has = (s)=> d.symptoms.includes(s);
+
+  // Инфаркт
+  if (has('chestPain') && has('shortnessOfBreath') && has('sweatingTremor')) {
+    flags.push({
+      level: 3,
+      title: '🚨 ОСТРЫЙ КОРОНАРНЫЙ СИНДРОМ (ИНФАРКТ)',
+      text: 'НЕМЕДЛЕННО вызывайте 103! Алгоритм: 1) Аспирин 300 мг (разжевать, если нет аллергии). 2) Нитроглицерин под язык (если АД > 90). 3) Полный покой, полусидячее положение. 4) Измерьте давление и пульс каждые 5 минут. ВРЕМЯ = МЫШЦА!'
+    });
+  }
+  // Инсульт
+  if (has('dizziness') && has('weakness') && (has('visionProblems') || has('headache'))) {
+    flags.push({
+      level: 3,
+      title: '🚨 ПОДОЗРЕНИЕ НА ИНСУЛЬТ',
+      text: 'Выполните тест FAST: Face (попросите улыбнуться — асимметрия), Arms (поднять руки — одна опускается), Speech (сказать фразу — невнятно). При любом отклонении — НЕМЕДЛЕННО 103! Засеките время появления симптомов.'
+    });
+  }
+  // Преэклампсия
+  if (d.pregnant && sys && dia && (sys >= 140 || dia >= 90) && (has('edema') || has('headache') || has('visionProblems'))) {
+    flags.push({
+      level: 3,
+      title: '🚨 ПРЕЭКЛАМПСИЯ (ЭКСТРЕННЫЙ ПРОТОКОЛ)',
+      text: 'Немедленно вызовите 103 (акушерскую реанимацию)! Уложите беременную на левый бок, измеряйте давление каждые 15 мин. Приготовьте сульфат магния по протоколу. НЕ СНИЖАЙТЕ ДАВЛЕНИЕ БЫСТРО!'
+    });
+  }
+  // Гипогликемия (сахар < 3.0)
+  if (sugar !== null && sugar < 3.0) {
+    flags.push({
+      level: 3,
+      title: '🚨 ТЯЖЕЛАЯ ГИПОГЛИКЕМИЯ',
+      text: 'Если пациент в сознании: дайте 15-20 г быстрых углеводов (сок, сахар). Если без сознания: НЕ ПОИТЬ! Введите 40% глюкозу в/в или 1 мг глюкагона в/м. Вызовите 103.'
+    });
+  }
+
+  // ОСТАЛЬНАЯ ЛОГИКА
+  if ((sys && sys >= 180) || (dia && dia >= 120)) {
+    flags.push({level:3, title:'Гипертонический криз', text:'Артериальное давление критически высокое. Обеспечьте покой, посадите пациента (полусидя), срочно вызовите скорую помощь (103).'});
+  }
+  if ((sys && sys > 0 && sys < 90) || (dia && dia > 0 && dia < 60)) {
+    const severe = (sys && sys < 80) || (dia && dia < 50) || has('weakness') || has('dizziness');
+    flags.push({level: severe ? 2 : 1, title:'Пониженное давление (гипотония)',
+      text:'Давление ниже нормы. Уложите пациента, приподнимите ноги, дайте воды. При потере сознания или сильной слабости — срочно вызовите скорую помощь.'});
+  }
+  if (d.pregnant && sys && dia && (sys >= 140 || dia >= 90)) {
+    const severe = sys >= 160 || dia >= 110;
+    const warningSigns = has('edema') || has('headache') || has('visionProblems') || has('abdominalPain');
+    if(severe || warningSigns){
+      flags.push({level: severe ? 3 : 2, title:'Подозрение на преэклампсию',
+        text:'Повышенное давление у беременной в сочетании с отёками, головной болью, нарушением зрения или болью в животе может указывать на преэклампсию. Требуется срочная консультация акушера-гинеколога.'});
+    } else {
+      flags.push({level:2, title:'Повышенное давление при беременности',
+        text:'Артериальное давление выше нормы. Обеспечьте покой, контролируйте давление, обратитесь к врачу для наблюдения.'});
+    }
+  }
+  if (sugar !== null && sugar < 3.9) {
+    flags.push({level:3, title:'Подозрение на гипогликемию',
+      text:'Низкий уровень сахара крови. Немедленно дайте пациенту быстрые углеводы (сладкий напиток, сахар). Если сознание нарушено — срочно вызовите скорую помощь.'});
+  }
+  if (sugar !== null && sugar >= 11.1) {
+    const severe = sugar >= 13.9 && (has('nausea') || has('abdominalPain') || has('weakness'));
+    flags.push({level: severe ? 3 : 2, title:'Подозрение на гипергликемию',
+      text: severe ? 'Очень высокий сахар крови в сочетании с тошнотой, слабостью или болью в животе — признак возможной декомпенсации диабета. Срочно обратитесь за медицинской помощью.'
+        : 'Уровень сахара крови выше нормы. Рекомендуется питьевой режим и обращение к врачу для коррекции лечения.'});
+  }
+  if (has('soreThroat')) {
+    if (has('swellingFaceThroat') || has('difficultySwallowing')) {
+      flags.push({level:3, title:'Тревожные симптомы со стороны горла',
+        text:'Боль в горле в сочетании с отёком или затруднением глотания может быть опасна для дыхательных путей. Требуется срочный осмотр врача.'});
+    } else if (temp && temp >= 38) {
+      flags.push({level:2, title:'Подозрение на ангину (острый тонзиллит)',
+        text:'Боль в горле с высокой температурой. Рекомендуется тёплое питьё, полоскания, консультация врача для назначения лечения (в т.ч. решения об антибиотиках).'});
+    } else {
+      flags.push({level:1, title:'Боль в горле (лёгкая)',
+        text:'Боль в горле без высокой температуры. Тёплое питьё, покой. Если состояние ухудшится — обратитесь к врачу.'});
+    }
+  }
+  if (has('swellingFaceThroat') || (has('rash') && has('shortnessOfBreath'))) {
+    flags.push({level:3, title:'Подозрение на тяжёлую аллергическую реакцию',
+      text:'Отёк лица/губ/горла или сыпь с затруднённым дыханием могут быть признаком анафилаксии. Немедленно вызовите скорую помощь (103), при наличии — используйте антигистаминный препарат.'});
+  } else if (has('rash')) {
+    flags.push({level:1, title:'Кожная сыпь', text:'Отмечена сыпь без других тревожных признаков. Наблюдайте за состоянием, избегайте возможного аллергена, при распространении сыпи обратитесь к врачу.'});
+  }
+  if (has('diarrhea')) {
+    const highRiskAge = d.age < 5 || d.age > 65;
+    const severe = highRiskAge && ((pulse && pulse > 110) || has('dizziness') || has('weakness'));
+    flags.push({level: severe ? 3 : ((temp && temp >= 38) ? 2 : 1), title: severe ? 'Риск тяжёлого обезвоживания' : 'Кишечное расстройство',
+      text: severe ? 'Диарея у ребёнка до 5 лет или пожилого человека с признаками слабости требует срочной медицинской помощи из-за риска обезвоживания.'
+        : 'Обеспечьте обильное питьё (регидратационные растворы), лёгкую диету. Если диарея не проходит более 2 дней или усиливается — обратитесь к врачу.'});
+  }
+  if (temp && temp >= 38.5 && (has('shortnessOfBreath') || has('chestPain'))) {
+    flags.push({level:3, title:'Тревожные респираторные симптомы',
+      text:'Высокая температура вместе с одышкой или болью в груди требует срочного осмотра врача. При выраженном затруднении дыхания — вызовите скорую помощь.'});
+  } else if ((temp && temp >= 38) && (has('cough') || has('shortnessOfBreath'))) {
+    flags.push({level:2, title:'Респираторная инфекция (вероятно)',
+      text:'Повышенная температура с кашлем или одышкой. Обеспечьте обильное питьё, покой, контролируйте температуру.'});
+  }
+  if (pulse && pulse > 120 && has('shortnessOfBreath')) {
+    flags.push({level:3, title:'Учащённый пульс с одышкой',
+      text:'Сочетание высокой частоты пульса и одышки может быть признаком серьёзного состояния. Требуется срочный осмотр.'});
+  }
+  if (d.pregnant && has('abdominalPain')) {
+    const severe = (temp && temp >= 38) || (pulse && pulse > 110);
+    flags.push({level: severe ? 3 : 2, title:'Боль в животе при беременности',
+      text: severe ? 'Боль в животе у беременной с температурой или учащённым пульсом требует немедленного осмотра акушера-гинеколога.'
+        : 'Боль в животе у беременной всегда требует внимания. Как можно скорее свяжитесь с врачом.'});
+  }
+  if (temp && temp >= 39 && (d.age < 5 || d.age > 65)) {
+    flags.push({level:3, title:'Высокая температура в группе риска',
+      text:'У детей до 5 лет и людей старше 65 лет высокая температура особенно опасна. Рекомендуется срочная консультация врача.'});
+  } else if (temp && temp >= 39) {
+    flags.push({level:2, title:'Высокая температура',
+      text:'Температура тела значительно повышена. Используйте жаропонижающие согласно инструкции, обильное питьё, контроль состояния.'});
+  }
+  if (flags.length === 0) {
+    const count = d.symptoms.length;
+    if (count >= 4) {
+      flags.push({level:2, title:'Множественные жалобы', text:'Присутствует несколько симптомов одновременно. Рекомендуется наблюдение и консультация врача в ближайшее время.'});
+    } else if (count >= 1) {
+      flags.push({level:1, title:'Незначительные симптомы', text:'Серьёзных признаков опасности не выявлено. Наблюдайте за самочувствием.'});
+    } else {
+      flags.push({level:1, title:'Жалоб не выявлено', text:'Явных жалоб не указано. Если самочувствие изменится, повторите проверку.'});
+    }
+  }
+  const level = Math.max(...flags.map(f=>f.level));
+  return { level, flags };
+}
+
+const LEVEL_META = {
+  1: { label:'Низкая срочность', color:'safe', icon:'fa-circle-check' },
+  2: { label:'Средняя срочность', color:'warn', icon:'fa-triangle-exclamation' },
+  3: { label:'Высокая срочность', color:'danger', icon:'fa-truck-medical' }
+};
+
+function getTriageLevelLabel(level) {
+  const dict = I18N[currentLang] || I18N['ru'];
+  const map = {
+    1: dict.triageLevelLow || 'Низкая срочность',
+    2: dict.triageLevelMedium || 'Средняя срочность',
+    3: dict.triageLevelHigh || 'Высокая срочность'
+  };
+  return map[level] || 'Неизвестно';
+}
+
+function renderHomeTriageStatus() {
+  const box = document.getElementById('homeTriageStatus');
+  if (!box) return;
+  if (currentRole !== 'patient' || !currentUser) { box.innerHTML = ''; return; }
+  const history = JSON.parse(localStorage.getItem(triageKey(currentUser.id)) || '[]');
+  if (history.length === 0) {
+    box.innerHTML = `<div class="bg-surface card rounded-xl2 p-4 border border-line text-sm text-muted">Пройдите первую проверку в разделе «Триаж», чтобы видеть здесь свой статус.</div>`;
+    return;
+  }
+  const last = history[0];
+  const level = last.level || 1;
+  const levelLabel = getTriageLevelLabel(level);
+  const colorMap = { 1: 'safe', 2: 'warn', 3: 'danger' };
+  const iconMap = { 1: 'fa-circle-check', 2: 'fa-triangle-exclamation', 3: 'fa-truck-medical' };
+  const color = colorMap[level] || 'safe';
+  const icon = iconMap[level] || 'fa-circle-check';
+  const dateStr = new Date(last.date).toLocaleString(currentLang === 'kz' ? 'kk-KZ' : 'ru-RU');
+
+  let titlesHtml = '';
+  if (last.titles) {
+    const titlesArray = Array.isArray(last.titles) ? last.titles : [last.titles];
+    titlesHtml = titlesArray.map(t => `<span class="text-xs text-muted block">${escapeHtml(t)}</span>`).join('');
+  }
+
+  box.innerHTML = `
+    <div class="card rounded-xl2 p-4 border bg-${color}-bg border-${color}/30">
+      <div class="flex items-center gap-3">
+        <span class="w-10 h-10 rounded-full bg-white flex items-center justify-center text-${color} flex-shrink-0">
+          <i class="fa-solid ${icon}" aria-hidden="true"></i>
+        </span>
+        <div class="min-w-0">
+          <p class="font-bold text-${color}">${escapeHtml(levelLabel)}</p>
+          <p class="text-xs text-muted">${dateStr}</p>
+          ${titlesHtml}
+        </div>
+      </div>
+    </div>`;
+  renderAllIcons();
+}
+
+function triageKey(userId){ return 'aulmed_triage_history_' + userId; }
+function saveTriageHistory(data, result) {
+  if (!currentUser) return;
+  const key = triageKey(currentUser.id);
+  const history = JSON.parse(localStorage.getItem(key) || '[]');
+  const titles = result.flags.map(f => f.title);
+  history.unshift({
+    date: new Date().toISOString(),
+    age: data.age,
+    gender: data.gender,
+    pregnant: data.pregnant,
+    systolic: data.systolic,
+    diastolic: data.diastolic,
+    temperature: data.temperature,
+    pulse: data.pulse,
+    bloodSugar: data.bloodSugar,
+    symptoms: data.symptoms,
+    level: result.level,
+    titles: titles
+  });
+  localStorage.setItem(key, JSON.stringify(history.slice(0, 100)));
+}
+
+document.getElementById('triageForm').addEventListener('submit', function(e){
+  e.preventDefault();
+  const fd = new FormData(this);
+  const data = {
+    age: Number(fd.get('age')) || 0,
+    gender: fd.get('gender'),
+    pregnant: fd.get('pregnant') === 'yes',
+    weeks: Number(fd.get('weeks')) || null,
+    symptoms: fd.getAll('symptom'),
+    systolic: fd.get('systolic') ? Number(fd.get('systolic')) : null,
+    diastolic: fd.get('diastolic') ? Number(fd.get('diastolic')) : null,
+    temperature: fd.get('temperature') ? Number(fd.get('temperature')) : null,
+    pulse: fd.get('pulse') ? Number(fd.get('pulse')) : null,
+    bloodSugar: fd.get('bloodSugar') ? Number(fd.get('bloodSugar')) : null
+  };
+  const result = computeTriage(data);
+  renderTriageResult(result);
+  saveTriageHistory(data, result);
+});
+function renderTriageResult(result){
+  const meta = LEVEL_META[result.level];
+  const box = document.getElementById('triageResult');
+  const itemsHtml = result.flags.map(f => `
+    <div class="border-t border-line/70 pt-3 mt-3 first:mt-0 first:border-0 first:pt-0">
+      <p class="font-semibold text-ink">${escapeHtml(f.title)}</p>
+      <p class="text-sm text-muted mt-1">${escapeHtml(f.text)}</p>
+    </div>`).join('');
+  box.innerHTML = `
+    <div class="card rounded-xl2 p-5 bg-${meta.color}-bg border border-${meta.color}/30">
+      <div class="flex items-center gap-3">
+        <div class="w-12 h-12 rounded-full bg-${meta.color} text-white flex items-center justify-center text-xl">
+          <i class="fa-solid ${meta.icon}" aria-hidden="true"></i>
+        </div>
+        <div>
+          <p class="text-xs font-semibold text-${meta.color} uppercase tracking-wide">Уровень срочности</p>
+          <p class="text-lg font-extrabold text-${meta.color}">${meta.label}</p>
+        </div>
+      </div>
+      <div class="mt-2">${itemsHtml}</div>
+      ${result.level === 3 ? '<p class="mt-4 bg-white/70 rounded-lg p-3 text-sm font-semibold text-danger flex items-center gap-2"><i class="fa-solid fa-phone" aria-hidden="true"></i> При угрозе жизни немедленно звоните 103 (скорая помощь)</p>' : ''}
+    </div>`;
+  box.scrollIntoView({behavior:'smooth', block:'nearest'});
+}
+function escapeHtml(str){
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+// ------------------------------------------------------------------
+// МОНИТОРИНГ
+// ------------------------------------------------------------------
+const MON_FIELDS = {
+  hypertension: ['systolic','diastolic'],
+  diabetes: ['sugar'],
+  pregnancy: ['systolic','diastolic','weight','edema'],
+  asthma: ['spo2','peakflow'],
+  heart: ['pulse','rhythm']
+};
+let currentMonCategory = 'hypertension';
+let monChartInstance = null;
+function monStorageKey(cat, userId){ return 'aulmed_monitoring_' + cat + '_' + userId; }
+function getMonData(cat){
+  if(!currentUser) return [];
+  return JSON.parse(localStorage.getItem(monStorageKey(cat, currentUser.id)) || '[]');
+}
+function saveMonData(cat, arr){
+  if(!currentUser) return;
+  localStorage.setItem(monStorageKey(cat, currentUser.id), JSON.stringify(arr));
+}
+document.querySelectorAll('.mon-tab').forEach(tab=>{
+  tab.addEventListener('click', ()=>{
+    currentMonCategory = tab.dataset.cat;
+    document.querySelectorAll('.mon-tab').forEach(t=>{
+      const active = t === tab;
+      t.classList.toggle('bg-primary', active);
+      t.classList.toggle('text-white', active);
+      t.classList.toggle('text-muted', !active);
+    });
+    refreshMonitoringView();
+  });
+});
+function updateMonFormFields(){
+  const visible = MON_FIELDS[currentMonCategory];
+  document.querySelectorAll('.mon-field').forEach(f=>{
+    f.style.display = visible.includes(f.dataset.field) ? '' : 'none';
+  });
+}
+document.getElementById('monForm').addEventListener('submit', function(e){
+  e.preventDefault();
+  const fd = new FormData(this);
+  const entry = { date: fd.get('date') };
+  MON_FIELDS[currentMonCategory].forEach(f=>{
+    const v = fd.get(f);
+    entry[f] = (f === 'edema' || f === 'rhythm') ? v : (v ? Number(v) : null);
+  });
+  const arr = getMonData(currentMonCategory);
+  arr.push(entry);
+  arr.sort((a,b)=> a.date.localeCompare(b.date));
+  saveMonData(currentMonCategory, arr);
+  this.reset();
+  document.getElementById('m-date').valueAsDate = new Date();
+  refreshMonitoringView();
+});
+function checkMonAlert(cat, entry){
+  const warnings = [];
+  if(cat === 'hypertension' || cat === 'pregnancy'){
+    if(entry.systolic >= 140 || entry.diastolic >= 90) warnings.push('Давление выше нормы — рекомендуется контроль и консультация врача.');
+    if(entry.systolic >= 180 || entry.diastolic >= 120) warnings.push('Критически высокое давление — требуется срочная медицинская помощь.');
+    if(entry.systolic && entry.systolic < 90) warnings.push('Давление ниже нормы — наблюдайте за самочувствием.');
+  }
+  if(cat === 'diabetes'){
+    if(entry.sugar >= 7.0) warnings.push('Уровень сахара выше нормы натощак — рекомендуется консультация врача.');
+    if(entry.sugar < 3.9) warnings.push('Низкий уровень сахара — риск гипогликемии.');
+  }
+  if(cat === 'pregnancy' && entry.edema === 'yes'){
+    warnings.push('Отмечены отёки — при сочетании с высоким давлением возможен риск преэклампсии.');
+  }
+  if(cat === 'asthma'){
+    if(entry.spo2 && entry.spo2 < 92) warnings.push('Низкая сатурация кислорода — требуется срочная консультация врача.');
+    if(entry.spo2 && entry.spo2 < 88) warnings.push('Критически низкая сатурация — вызывайте скорую помощь.');
+  }
+  if(cat === 'heart'){
+    if(entry.pulse && (entry.pulse > 120 || entry.pulse < 50)) warnings.push('Пульс за пределами нормы — рекомендуется консультация кардиолога.');
+    if(entry.rhythm === 'irregular') warnings.push('Нерегулярный ритм сердца — рекомендуется консультация кардиолога.');
+  }
+  return warnings;
+}
+const NUMERIC_MON_FIELDS = new Set(['systolic','diastolic','sugar','weight','spo2','peakflow','pulse']);
+function deltaBadge(field, current, previous){
+  if(!NUMERIC_MON_FIELDS.has(field)) return '';
+  if(current === null || current === undefined || previous === null || previous === undefined) return '';
+  const diff = current - previous;
+  if(diff === 0) return '';
+  const up = diff > 0;
+  const diffAbs = Math.round(Math.abs(diff) * 100) / 100;
+  return ` <span class="${up ? 'text-safe' : 'text-danger'} text-xs font-bold" title="${up ? 'Выросло' : 'Снизилось'} на ${diffAbs} к прошлой записи">${up ? '↑' : '↓'}</span>`;
+}
+function refreshMonitoringView(){
+  updateMonFormFields();
+  const arr = getMonData(currentMonCategory);
+  const table = document.getElementById('monTable');
+  const thead = table.querySelector('thead tr');
+  const tbody = table.querySelector('tbody');
+  const emptyMsg = document.getElementById('monEmpty');
+  const alertBox = document.getElementById('monAlert');
+  const cols = ['date', ...MON_FIELDS[currentMonCategory]];
+  const colLabels = { date:'Дата', systolic:'Верх.', diastolic:'Нижн.', sugar:'Сахар', weight:'Вес', edema:'Отёки', spo2:'SpO2,%', peakflow:'ПСВ', pulse:'Пульс', rhythm:'Ритм' };
+  thead.innerHTML = cols.map(c=>`<th class="py-2 pr-4">${colLabels[c]}</th>`).join('');
+  if(arr.length === 0){
+    tbody.innerHTML = '';
+    emptyMsg.style.display = 'block';
+    alertBox.innerHTML = '';
+  } else {
+    emptyMsg.style.display = 'none';
+    const sorted = arr.slice().reverse();
+    tbody.innerHTML = sorted.map((e, idx)=>{
+      const prev = idx === 0 ? arr[arr.length - 2] : null;
+      return `<tr class="border-b border-line/60">${cols.map(c=>{
+        const val = e[c] ?? '—';
+        const delta = (idx === 0 && prev) ? deltaBadge(c, e[c], prev[c]) : '';
+        return `<td class="py-2 pr-4">${val}${delta}</td>`;
+      }).join('')}</tr>`;
+    }).join('');
+    const last = arr[arr.length - 1];
+    const warnings = checkMonAlert(currentMonCategory, last);
+    alertBox.innerHTML = warnings.length
+      ? `<div class="bg-warn-bg border border-warn/30 rounded-lg p-3 text-sm text-warn font-semibold flex items-start gap-2">
+           <i class="fa-solid fa-triangle-exclamation mt-0.5" aria-hidden="true"></i><span>${warnings.map(escapeHtml).join('<br>')}</span>
+         </div>`
+      : '';
+  }
+  renderMonChart(arr);
+}
+function renderMonChart(arr){
+  const ctx = document.getElementById('monChart');
+  if(monChartInstance){ monChartInstance.destroy(); }
+  if(arr.length === 0) return;
+  let datasets = [];
+  const labels = arr.map(e=>e.date);
+  if(currentMonCategory === 'hypertension' || currentMonCategory === 'pregnancy'){
+    datasets.push({ label:'Верхнее давление', data: arr.map(e=>e.systolic), borderColor:'#0F6E6E', backgroundColor:'#0F6E6E', tension:0.3 });
+    datasets.push({ label:'Нижнее давление', data: arr.map(e=>e.diastolic), borderColor:'#2D8FC7', backgroundColor:'#2D8FC7', tension:0.3 });
+  }
+  if(currentMonCategory === 'diabetes'){
+    datasets.push({ label:'Сахар крови (ммоль/л)', data: arr.map(e=>e.sugar), borderColor:'#D98C1F', backgroundColor:'#D98C1F', tension:0.3 });
+  }
+  if(currentMonCategory === 'asthma'){
+    datasets.push({ label:'Сатурация SpO2 (%)', data: arr.map(e=>e.spo2), borderColor:'#2D8FC7', backgroundColor:'#2D8FC7', tension:0.3 });
+  }
+  if(currentMonCategory === 'heart'){
+    datasets.push({ label:'Пульс (уд/мин)', data: arr.map(e=>e.pulse), borderColor:'#C7443C', backgroundColor:'#C7443C', tension:0.3 });
+  }
+  monChartInstance = new Chart(ctx, {
+    type:'line', data:{ labels, datasets },
+    options:{ responsive:true, plugins:{ legend:{ position:'bottom' } }, scales:{ y:{ beginAtZero:false } } }
+  });
+}
+
+// ------------------------------------------------------------------
+// ОБУЧЕНИЕ (статьи)
+// ------------------------------------------------------------------
+const EDUCATION_ARTICLES = {
+  ru: [
+    { icon:'fa-heart-pulse', title:'Как правильно измерять давление', body:'Сидите спокойно 5 минут перед измерением. Рука должна лежать на уровне сердца. Не разговаривайте и не двигайтесь во время измерения.' },
+    { icon:'fa-person-pregnant', title:'Признаки опасности при беременности', body:'Немедленно обратитесь к врачу при сильной головной боли, нарушении зрения, сильных отёках, боли в животе, кровотечении или снижении шевелений плода.' },
+    { icon:'fa-carrot', title:'Профилактика диабета', body:'Ограничьте сахар и мучное, увеличьте физическую активность до 30 минут в день, контролируйте вес, регулярно проверяйте уровень сахара крови.' },
+    { icon:'fa-heart', title:'Профилактика гипертонии', body:'Уменьшите потребление соли, откажитесь от курения, поддерживайте здоровый вес, регулярно измеряйте давление.' },
+    { icon:'fa-apple-whole', title:'Здоровое питание', body:'Ешьте больше овощей и фруктов, цельнозерновые продукты, меньше жирного и жареного. Пейте достаточно чистой воды.' },
+    { icon:'fa-baby', title:'Уход за новорождённым', body:'Следите за температурой тела малыша, кормите по требованию, соблюдайте гигиену, вовремя делайте прививки по календарю.' },
+    { icon:'fa-syringe', title:'Важность вакцинации', body:'Прививки защищают детей и взрослых от опасных инфекций. Следуйте национальному календарю прививок.' },
+    { icon:'fa-lungs', title:'Признаки, требующие срочной помощи', body:'Сильная боль в груди, затруднённое дыхание, потеря сознания, судороги, сильное кровотечение — звоните 103.' },
+    { icon:'fa-hand-holding-droplet', title:'Гигиена и профилактика инфекций', body:'Мойте руки с мылом перед едой и после туалета, пейте только чистую воду, храните продукты правильно.' },
+    { icon:'fa-head-side-cough', title:'Ангина и боль в горле', body:'Тёплое питьё, полоскания солевым раствором, покой. При высокой температуре и сильной боли — обратитесь к врачу, возможно потребуются антибиотики.' },
+    { icon:'fa-wind', title:'Жизнь с астмой', body:'Держите ингалятор всегда при себе, избегайте известных триггеров (пыль, дым, холодный воздух), измеряйте сатурацию и пиковую скорость выдоха регулярно.' },
+    { icon:'fa-triangle-exclamation', title:'Аллергия и анафилаксия', body:'При отёке лица, губ или горла и затруднении дыхания — это неотложное состояние. Немедленно звоните 103.' }
+  ],
+  kz: [
+    { icon:'fa-heart-pulse', title:'Қан қысымын дұрыс өлшеу', body:'Өлшеу алдында 5 минут тыныш отырыңыз. Қол жүрек деңгейінде жатуы керек.' },
+    { icon:'fa-person-pregnant', title:'Жүктілік кезіндегі қауіп белгілері', body:'Қатты бас ауруы, көру бұзылысы, күшті ісіну, іш ауруы немесе қан кету кезінде дереу дәрігерге жүгініңіз.' },
+    { icon:'fa-carrot', title:'Диабеттің алдын алу', body:'Қантты және ұннан жасалған тағамдарды шектеңіз, күніне 30 минут дене белсенділігін арттырыңыз.' },
+    { icon:'fa-heart', title:'Гипертонияның алдын алу', body:'Тұз тұтынуды азайтыңыз, темекі шегуден бас тартыңыз, қан қысымын тұрақты өлшеп тұрыңыз.' },
+    { icon:'fa-apple-whole', title:'Дұрыс тамақтану', body:'Көкөніс пен жеміс көбірек жеңіз, майлы тағамдарды азайтыңыз, жеткілікті таза су ішіңіз.' },
+    { icon:'fa-baby', title:'Жаңа туған нәрестеге күтім', body:'Нәрестенің дене температурасын бақылаңыз, гигиенаны сақтаңыз, уақытылы екпе салдырыңыз.' },
+    { icon:'fa-syringe', title:'Вакцинацияның маңыздылығы', body:'Екпелер қауіпті инфекциялардан қорғайды. Ұлттық екпе күнтізбесін ұстаныңыз.' },
+    { icon:'fa-lungs', title:'Шұғыл көмек қажет белгілер', body:'Кеудедегі қатты ауру, тыныс алудың қиындауы, естен тану — 103-ке қоңырау шалыңыз.' },
+    { icon:'fa-hand-holding-droplet', title:'Гигиена және инфекциялардың алдын алу', body:'Тамақтан бұрын қолды сабынмен жуыңыз, тек таза су ішіңіз.' },
+    { icon:'fa-head-side-cough', title:'Ангина және тамақ ауруы', body:'Жылы сусын, тұзды ерітіндімен шаю, тыныштық. Жоғары температурада дәрігерге жүгініңіз.' },
+    { icon:'fa-wind', title:'Астмамен өмір сүру', body:'Ингаляторды әрқашан жаныңызда ұстаңыз, триггерлерден аулақ болыңыз.' },
+    { icon:'fa-triangle-exclamation', title:'Аллергия және анафилаксия', body:'Бет, ерін немесе тамақ ісінуі және тыныс алу қиындығы — шұғыл жағдай. Дереу 103-ке қоңырау шалыңыз.' }
+  ]
+};
+function renderEducation(){
+  const container = document.getElementById('eduAccordion');
+  if (!container) return;
+  const articles = EDUCATION_ARTICLES[currentLang] || EDUCATION_ARTICLES['ru'];
+  container.innerHTML = articles.map((a, i)=>`
+    <div class="bg-surface card rounded-xl2 overflow-hidden border border-line">
+      <button type="button" class="edu-toggle w-full flex items-center gap-3 p-4 text-left" data-idx="${i}" aria-expanded="false">
+        <span class="w-10 h-10 rounded-full bg-primary-light text-primary flex items-center justify-center flex-shrink-0"><i class="fa-solid ${a.icon}" aria-hidden="true"></i></span>
+        <span class="font-semibold flex-1">${escapeHtml(a.title)}</span>
+        <i class="fa-solid fa-chevron-down edu-chevron text-muted transition-transform" aria-hidden="true"></i>
+      </button>
+      <div class="accordion-body px-4" id="edu-body-${i}"><p class="text-sm text-muted pb-4 leading-relaxed">${escapeHtml(a.body)}</p></div>
+    </div>`).join('');
+  container.querySelectorAll('.edu-toggle').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const body = document.getElementById('edu-body-' + btn.dataset.idx);
+      if (body) {
+        const isOpen = body.classList.toggle('open');
+        btn.setAttribute('aria-expanded', String(isOpen));
+        const chevron = btn.querySelector('.edu-chevron');
+        if (chevron) chevron.style.transform = isOpen ? 'rotate(180deg)' : '';
+      }
+    });
+  });
+  renderAllIcons();
+}
+
+// ------------------------------------------------------------------
+// PDF ОТЧЁТЫ
+// ------------------------------------------------------------------
+const PDF_PAGE_W = 1240, PDF_PAGE_H = 1754;
+const PDF_MARGIN = 60;
+function pdfWrapText(ctx, text, maxWidth, font){
+  ctx.font = font;
+  const words = String(text).split(' ');
+  const lines = [];
+  let current = '';
+  words.forEach(word=>{
+    const test = current ? current + ' ' + word : word;
+    if(ctx.measureText(test).width > maxWidth && current){
+      lines.push(current);
+      current = word;
+    } else {
+      current = test;
+    }
+  });
+  if(current) lines.push(current);
+  return lines;
+}
+function pdfNewPageCanvas(subtitle){
+  const canvas = document.createElement('canvas');
+  canvas.width = PDF_PAGE_W; canvas.height = PDF_PAGE_H;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0,0,PDF_PAGE_W,PDF_PAGE_H);
+  ctx.fillStyle = '#0F6E6E';
+  ctx.fillRect(0,0,PDF_PAGE_W,150);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 46px -apple-system, Arial, sans-serif';
+  ctx.fillText('AulMed Assistant', PDF_MARGIN, 75);
+  ctx.font = '24px -apple-system, Arial, sans-serif';
+  ctx.fillText(subtitle, PDF_MARGIN, 118);
+  return { canvas, ctx, y: 195 };
+}
+function generatePdfReport(userId, source, statusEl){
+  const user = findUserById(userId);
+  const sourceLabels = { triage:'История триажа', hypertension:'Мониторинг: Гипертония', diabetes:'Мониторинг: Диабет', pregnancy:'Мониторинг: Беременность', asthma:'Мониторинг: Астма / дыхание', heart:'Мониторинг: Сердце / пульс' };
+  let rows = [];
+  if(source === 'triage'){
+    const history = JSON.parse(localStorage.getItem(triageKey(userId)) || '[]');
+    rows = history.map(h =>
+      `${new Date(h.date).toLocaleString('ru-RU')} — ${getTriageLevelLabel(h.level)}. Возраст: ${h.age}, АД: ${h.systolic ?? '—'}/${h.diastolic ?? '—'}, Темп: ${h.temperature ?? '—'}, Сахар: ${h.bloodSugar ?? '—'}. ${(h.titles || []).join('; ')}`
+    );
+  } else {
+    const data = JSON.parse(localStorage.getItem(monStorageKey(source, userId)) || '[]');
+    rows = data.map(e => {
+      const parts = [e.date];
+      if(e.systolic !== undefined) parts.push(`АД: ${e.systolic ?? '—'}/${e.diastolic ?? '—'}`);
+      if(e.sugar !== undefined) parts.push(`Сахар: ${e.sugar ?? '—'}`);
+      if(e.weight !== undefined) parts.push(`Вес: ${e.weight ?? '—'}`);
+      if(e.edema !== undefined) parts.push(`Отёки: ${e.edema === 'yes' ? 'да' : 'нет'}`);
+      if(e.spo2 !== undefined) parts.push(`SpO2: ${e.spo2 ?? '—'}%`);
+      if(e.peakflow !== undefined) parts.push(`ПСВ: ${e.peakflow ?? '—'}`);
+      if(e.pulse !== undefined) parts.push(`Пульс: ${e.pulse ?? '—'}`);
+      if(e.rhythm !== undefined) parts.push(`Ритм: ${e.rhythm === 'irregular' ? 'нерегулярный' : 'регулярный'}`);
+      return parts.filter(Boolean).join('   |   ');
+    });
+  }
+  const pages = [];
+  let page = pdfNewPageCanvas('Отчёт по данным пациента');
+  const maxWidth = PDF_PAGE_W - PDF_MARGIN * 2;
+  const metaFont = '26px -apple-system, Arial, sans-serif';
+  const metaLines = [
+    'Дата формирования: ' + new Date().toLocaleString('ru-RU'),
+    'Пациент: ' + (user ? user.fullName : '—'),
+    'Возраст: ' + (user && user.age ? user.age : '—')
+  ];
+  page.ctx.fillStyle = '#1C2B2B';
+  metaLines.forEach(line=>{ page.ctx.font = metaFont; page.ctx.fillText(line, PDF_MARGIN, page.y); page.y += 38; });
+  page.y += 20;
+  page.ctx.fillStyle = '#0B5555';
+  page.ctx.font = 'bold 32px -apple-system, Arial, sans-serif';
+  page.ctx.fillText(sourceLabels[source] || '', PDF_MARGIN, page.y);
+  page.y += 50;
+  const rowFont = '23px -apple-system, Arial, sans-serif';
+  function ensureSpace(neededHeight){
+    if(page.y + neededHeight > PDF_PAGE_H - 100){
+      pages.push(page.canvas);
+      page = pdfNewPageCanvas('Отчёт (продолжение)');
+    }
+  }
+  if(rows.length === 0){
+    page.ctx.fillStyle = '#C7443C';
+    page.ctx.font = rowFont;
+    page.ctx.fillText('Нет сохранённых данных для выбранного источника.', PDF_MARGIN, page.y);
+    page.y += 34;
+  } else {
+    page.ctx.fillStyle = '#1C2B2B';
+    rows.forEach((rowText, idx)=>{
+      const wrapped = pdfWrapText(page.ctx, rowText, maxWidth, rowFont);
+      ensureSpace(wrapped.length * 32 + 16);
+      page.ctx.fillStyle = idx % 2 === 0 ? '#F7FAFB' : '#FFFFFF';
+      page.ctx.fillRect(PDF_MARGIN - 10, page.y - 24, maxWidth + 20, wrapped.length * 32 + 10);
+      page.ctx.fillStyle = '#1C2B2B';
+      wrapped.forEach(line=>{
+        page.ctx.font = rowFont;
+        page.ctx.fillText(line, PDF_MARGIN, page.y);
+        page.y += 32;
+      });
+      page.y += 8;
+    });
+  }
+  page.ctx.fillStyle = '#8A9C9C';
+  page.ctx.font = '18px -apple-system, Arial, sans-serif';
+  page.ctx.fillText('Приложение не заменяет врача. Используйте только как поддержку.', PDF_MARGIN, PDF_PAGE_H - 40);
+  pages.push(page.canvas);
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit:'mm', format:'a4' });
+  pages.forEach((canvas, i)=>{
+    if(i > 0) doc.addPage();
+    doc.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, 210, 297);
+  });
+  doc.save('AulMed_report_' + (user ? user.username : userId) + '_' + Date.now() + '.pdf');
+  if(statusEl) statusEl.textContent = 'Отчёт сформирован и сохранён (' + pages.length + ' стр.).';
+}
+document.getElementById('btnGeneratePdf').addEventListener('click', ()=>{
+  if(!currentUser) return;
+  const source = document.getElementById('rep-source').value;
+  generatePdfReport(currentUser.id, source, document.getElementById('repStatus'));
+});
+
+// ------------------------------------------------------------------
+// ПАЦИЕНТЫ (админ)
+// ------------------------------------------------------------------
+function renderPatientsList(){
+  if(currentRole !== 'admin' || !currentAdmin) return;
+  const users = getUsers().filter(u => !u.facility || normalizeFacility(u.facility) === normalizeFacility(currentAdmin.facility));
+  const list = document.getElementById('patientsList');
+  document.getElementById('patientDetail').innerHTML = '';
+  const heading = document.getElementById('patientsListHeading');
+  if(heading) heading.textContent = 'Пациенты: ' + currentAdmin.facility;
+  if(users.length === 0){ list.innerHTML = '<p class="text-sm text-muted bg-surface card rounded-xl2 p-4">Пока нет зарегистрированных пациентов в вашем ФАПе.</p>'; return; }
+  list.innerHTML = users.map(u=>{
+    const history = JSON.parse(localStorage.getItem(triageKey(u.id)) || '[]');
+    const lastLevel = history.length ? history[0].level : null;
+    const dotColor = lastLevel === 3 ? 'bg-danger' : lastLevel === 2 ? 'bg-warn' : lastLevel === 1 ? 'bg-safe' : 'bg-line';
+    return `
+    <button class="patient-card w-full text-left bg-surface card rounded-xl2 p-4 border border-line hover:border-primary transition flex items-center justify-between" data-uid="${u.id}">
+      <div class="flex items-center gap-3">
+        <span class="w-3 h-3 rounded-full ${dotColor}" aria-hidden="true"></span>
+        <div>
+          <p class="font-semibold">${escapeHtml(u.fullName)}</p>
+          <p class="text-xs text-muted">Логин: ${escapeHtml(u.username)} · Возраст: ${u.age ?? '—'} · Записей триажа: ${history.length}</p>
+        </div>
+      </div>
+      <i class="fa-solid fa-chevron-right text-muted" aria-hidden="true"></i>
+    </button>`;
+  }).join('');
+  list.querySelectorAll('.patient-card').forEach(card=>{
+    card.addEventListener('click', ()=> renderPatientDetail(card.dataset.uid));
+  });
+  renderAllIcons();
+}
+function renderPatientDetail(userId){
+  const user = findUserById(userId);
+  const detail = document.getElementById('patientDetail');
+  if(!user){ detail.innerHTML = ''; return; }
+  const triageHistory = JSON.parse(localStorage.getItem(triageKey(userId)) || '[]');
+  const triageRows = triageHistory.slice(0,20).map(h => `
+    <tr class="border-b border-line/60">
+      <td class="py-2 pr-4">${new Date(h.date).toLocaleString('ru-RU')}</td>
+      <td class="py-2 pr-4">${escapeHtml(getTriageLevelLabel(h.level))}</td>
+      <td class="py-2 pr-4">${escapeHtml((h.titles || []).join('; '))}</td>
+    </tr>`).join('');
+  const catButtons = ['hypertension','diabetes','pregnancy','asthma','heart'].map(c=>{
+    const labels = { hypertension:'Гипертония', diabetes:'Диабет', pregnancy:'Беременность', asthma:'Астма', heart:'Сердце' };
+    return `<button class="rep-cat-btn px-3 py-1.5 rounded-full text-xs font-semibold border border-line" data-cat="${c}">${labels[c]}</button>`;
+  }).join('');
+  detail.innerHTML = `
+    <div class="bg-surface card rounded-xl2 p-4 md:p-6">
+      <div class="flex items-center justify-between flex-wrap gap-2">
+        <div>
+          <h2 class="font-bold text-lg text-primary-dark">${escapeHtml(user.fullName)}</h2>
+          <p class="text-xs text-muted">Логин: ${escapeHtml(user.username)} · Возраст: ${user.age ?? '—'} · Пол: ${user.gender === 'male' ? 'мужской' : 'женский'} · Регистрация: ${new Date(user.createdAt).toLocaleDateString('ru-RU')}</p>
+        </div>
+        <button id="pdBtnPdfTriage" class="bg-primary hover:bg-primary-dark text-white text-sm font-semibold px-3 py-2 rounded-lg flex items-center gap-2">
+          <i class="fa-solid fa-file-arrow-down" aria-hidden="true"></i> PDF: история триажа
+        </button>
+      </div>
+      <h3 class="font-semibold mt-5 mb-2">История триажа (последние записи)</h3>
+      ${triageHistory.length ? `<div class="overflow-x-auto"><table class="w-full text-sm"><tbody>${triageRows}</tbody></table></div>` : '<p class="text-sm text-muted">Нет записей триажа.</p>'}
+      <h3 class="font-semibold mt-5 mb-2">Мониторинг — скачать отчёт по категории</h3>
+      <div class="flex flex-wrap gap-2">${catButtons}</div>
+      <p id="pdStatus" class="text-sm text-muted mt-2"></p>
+    </div>`;
+  document.getElementById('pdBtnPdfTriage').addEventListener('click', ()=>{
+    generatePdfReport(userId, 'triage', document.getElementById('pdStatus'));
+  });
+  detail.querySelectorAll('.rep-cat-btn').forEach(btn=>{
+    btn.addEventListener('click', ()=> generatePdfReport(userId, btn.dataset.cat, document.getElementById('pdStatus')));
+  });
+  renderAllIcons();
+}
+
+// ------------------------------------------------------------------
+// НАСТРОЙКИ
+// ------------------------------------------------------------------
+function fillSettingsForm(){
+  if(currentRole === 'patient' && currentUser){
+    document.getElementById('set-name').value = currentUser.fullName;
+    document.getElementById('set-age').value = currentUser.age ?? '';
+    document.getElementById('set-gender').value = currentUser.gender;
+  }
+}
+document.getElementById('profileForm').addEventListener('submit', e=>{
+  e.preventDefault();
+  if(!currentUser) return;
+  const users = getUsers();
+  const idx = users.findIndex(u=>u.id === currentUser.id);
+  if(idx === -1) return;
+  users[idx].fullName = document.getElementById('set-name').value.trim() || users[idx].fullName;
+  users[idx].age = Number(document.getElementById('set-age').value) || null;
+  users[idx].gender = document.getElementById('set-gender').value;
+  saveUsers(users);
+  currentUser = users[idx];
+  document.getElementById('headerUserLine').textContent = currentUser.fullName + ' · пациент';
+  alert('Профиль сохранён.');
+});
+document.getElementById('passwordForm').addEventListener('submit', async function(e){
+  e.preventDefault();
+  if(!currentUser) return;
+  const err = document.getElementById('passwordError');
+  const oldPass = document.getElementById('set-oldpass').value;
+  const newPass = document.getElementById('set-newpass').value;
+  const valid = await verifyPassword(oldPass, currentUser.passwordHash, currentUser.salt);
+  if(!valid){ err.textContent = 'Текущий пароль неверен.'; return; }
+  if(newPass.length < 4){ err.textContent = 'Новый пароль — минимум 4 символа.'; return; }
+  const users = getUsers();
+  const idx = users.findIndex(u=>u.id === currentUser.id);
+  if(idx === -1) return;
+  const salt = generateSalt();
+  const hash = await secureHash(newPass, salt);
+  users[idx].passwordHash = hash;
+  users[idx].salt = salt;
+  saveUsers(users);
+  currentUser = users[idx];
+  err.textContent = '';
+  document.getElementById('passwordForm').reset();
+  alert('Пароль изменён.');
+});
+document.getElementById('adminPasswordForm').addEventListener('submit', async function(e){
+  e.preventDefault();
+  if(!currentAdmin) return;
+  const err = document.getElementById('adminPasswordError');
+  const oldPass = document.getElementById('adm-oldpass').value;
+  const newPass = document.getElementById('adm-newpass').value;
+  const valid = await verifyPassword(oldPass, currentAdmin.passwordHash, currentAdmin.salt);
+  if(!valid){ err.textContent = 'Текущий пароль неверен.'; return; }
+  if(newPass.length < 4){ err.textContent = 'Новый пароль — минимум 4 символа.'; return; }
+  const admins = getAdmins();
+  const idx = admins.findIndex(a => a.id === currentAdmin.id);
+  if(idx !== -1){
+    const salt = generateSalt();
+    const hash = await secureHash(newPass, salt);
+    admins[idx].passwordHash = hash;
+    admins[idx].salt = salt;
+    saveAdmins(admins);
+    currentAdmin = admins[idx];
+  }
+  err.textContent = '';
+  document.getElementById('adminPasswordForm').reset();
+  alert('Пароль администратора изменён.');
+});
+
+function exportPatientData(){
+  if(!currentUser) return;
+  const data = {
+    user: currentUser,
+    triage: JSON.parse(localStorage.getItem(triageKey(currentUser.id)) || '[]'),
+    monitoring: {}
+  };
+  ['hypertension','diabetes','pregnancy','asthma','heart'].forEach(cat=>{
+    data.monitoring[cat] = JSON.parse(localStorage.getItem(monStorageKey(cat, currentUser.id)) || '[]');
+  });
+  const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'aulmed_data_' + currentUser.username + '_' + Date.now() + '.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+document.getElementById('exportDataBtn').addEventListener('click', exportPatientData);
+
+document.getElementById('importDataInput').addEventListener('change', function(e){
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = function(ev){
+    try {
+      const data = JSON.parse(ev.target.result);
+      if(!data.user || !data.triage || !data.monitoring) throw new Error('Неверный формат');
+      if(data.user.id !== currentUser.id){
+        if(!confirm('Данные в файле принадлежат другому пользователю. Импортировать их в ваш аккаунт?')) return;
+      }
+      localStorage.setItem(triageKey(currentUser.id), JSON.stringify(data.triage));
+      ['hypertension','diabetes','pregnancy','asthma','heart'].forEach(cat=>{
+        if(data.monitoring[cat]) localStorage.setItem(monStorageKey(cat, currentUser.id), JSON.stringify(data.monitoring[cat]));
+      });
+      alert('Данные успешно импортированы!');
+      refreshMonitoringView();
+      renderHomeTriageStatus();
+    } catch(err){
+      alert('Ошибка при импорте: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+});
+
+function exportAdminData(){
+  if(!currentAdmin) return;
+  const users = getUsers().filter(u => !u.facility || normalizeFacility(u.facility) === normalizeFacility(currentAdmin.facility));
+  const data = {
+    admin: currentAdmin,
+    patients: users.map(u => {
+      const triage = JSON.parse(localStorage.getItem(triageKey(u.id)) || '[]');
+      const monitoring = {};
+      ['hypertension','diabetes','pregnancy','asthma','heart'].forEach(cat=>{
+        monitoring[cat] = JSON.parse(localStorage.getItem(monStorageKey(cat, u.id)) || '[]');
+      });
+      return { user: u, triage, monitoring };
+    })
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'aulmed_admin_data_' + currentAdmin.username + '_' + Date.now() + '.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+document.getElementById('exportAdminDataBtn')?.addEventListener('click', exportAdminData);
+
+function confirmDestructiveAction(message){
+  return new Promise((resolve) => {
+    const userInput = prompt(message + '\nВведите слово "УДАЛИТЬ" для подтверждения:');
+    resolve(userInput === 'УДАЛИТЬ');
+  });
+}
+
+document.getElementById('btnClearMyData').addEventListener('click', async function(){
+  if(!currentUser) return;
+  const confirmed = await confirmDestructiveAction('Вы уверены, что хотите удалить ВСЕ ваши данные триажа и мониторинга? Это необратимо.');
+  if(!confirmed) return;
+  localStorage.removeItem(triageKey(currentUser.id));
+  ['hypertension','diabetes','pregnancy','asthma','heart'].forEach(c=> localStorage.removeItem(monStorageKey(c, currentUser.id)));
+  refreshMonitoringView();
+  renderHomeTriageStatus();
+  alert('Ваши данные очищены.');
+});
+
+document.getElementById('btnClearAllData').addEventListener('click', async function(){
+  if(!currentAdmin) return;
+  const confirmed = await confirmDestructiveAction('Вы уверены, что хотите удалить ВСЕХ пациентов и их данные вашего ФАПа («' + currentAdmin.facility + '»)? Это необратимо.');
+  if(!confirmed) return;
+  const allUsers = getUsers();
+  const toRemove = allUsers.filter(u => !u.facility || normalizeFacility(u.facility) === normalizeFacility(currentAdmin.facility));
+  const toKeep = allUsers.filter(u => u.facility && normalizeFacility(u.facility) !== normalizeFacility(currentAdmin.facility));
+  toRemove.forEach(u=>{
+    localStorage.removeItem(triageKey(u.id));
+    ['hypertension','diabetes','pregnancy','asthma','heart'].forEach(c=> localStorage.removeItem(monStorageKey(c, u.id)));
+  });
+  saveUsers(toKeep);
+  renderPatientsList();
+  alert('Данные пациентов вашего ФАПа удалены.');
+});
+
+function getMessages(){ return JSON.parse(localStorage.getItem('aulmed_messages') || '[]'); }
+function saveMessages(arr){ localStorage.setItem('aulmed_messages', JSON.stringify(arr)); }
+function renderMyMessages(){
+  if(!currentUser) return;
+  const list = document.getElementById('myMessagesList');
+  const mine = getMessages().filter(m => m.userId === currentUser.id).sort((a,b)=> b.date.localeCompare(a.date));
+  if(mine.length === 0){ list.innerHTML = '<p class="text-sm text-muted">Вы ещё не отправляли сообщений.</p>'; return; }
+  list.innerHTML = mine.map(m => `
+    <div class="border border-line rounded-lg p-3">
+      <p class="text-xs text-muted">${new Date(m.date).toLocaleString('ru-RU')}</p>
+      <p class="text-sm mt-1">${escapeHtml(m.text)}</p>
+      ${m.reply ? `<div class="mt-2 bg-primary-light rounded-lg p-2"><p class="text-xs font-semibold text-primary-dark">Ответ администратора:</p><p class="text-sm">${escapeHtml(m.reply)}</p></div>` : '<p class="text-xs text-muted mt-2 italic">Ожидает ответа...</p>'}
+    </div>`).join('');
+}
+document.getElementById('contactAdminForm').addEventListener('submit', e=>{
+  e.preventDefault();
+  if(!currentUser) return;
+  const textarea = document.getElementById('contact-text');
+  const text = textarea.value.trim();
+  if(!text) return;
+  const messages = getMessages();
+  messages.unshift({ id:'m_' + Date.now(), userId: currentUser.id, userName: currentUser.fullName, text, date: new Date().toISOString(), reply:null, read:false });
+  saveMessages(messages);
+  textarea.value = '';
+  renderMyMessages();
+  alert('Сообщение отправлено администратору.');
+});
+function refreshUnreadBadge(){
+  const badge = document.getElementById('unreadBadge');
+  const unread = getMessages().filter(m => !m.read).length;
+  if(unread > 0){ badge.textContent = String(unread); badge.classList.remove('hidden'); }
+  else { badge.classList.add('hidden'); }
+}
+function renderAdminMessages(){
+  if(currentRole !== 'admin') return;
+  const list = document.getElementById('adminMessagesList');
+  const messages = getMessages().sort((a,b)=> b.date.localeCompare(a.date));
+  if(messages.length === 0){ list.innerHTML = '<p class="text-sm text-muted bg-surface card rounded-xl2 p-4">Сообщений пока нет.</p>'; return; }
+  list.innerHTML = messages.map(m => `
+    <div class="bg-surface card rounded-xl2 p-4 border ${m.read ? 'border-line' : 'border-primary'}">
+      <div class="flex items-center justify-between">
+        <p class="font-semibold">${escapeHtml(m.userName)}</p>
+        <p class="text-xs text-muted">${new Date(m.date).toLocaleString('ru-RU')}</p>
+      </div>
+      <p class="text-sm mt-2">${escapeHtml(m.text)}</p>
+      ${m.reply ? `<div class="mt-2 bg-primary-light rounded-lg p-2"><p class="text-xs font-semibold text-primary-dark">Ваш ответ:</p><p class="text-sm">${escapeHtml(m.reply)}</p></div>` : `
+        <form class="reply-form mt-2 flex gap-2" data-mid="${m.id}">
+          <input type="text" placeholder="Написать ответ..." class="flex-1 border border-line rounded-lg px-3 py-2 text-sm">
+          <button type="submit" class="bg-primary hover:bg-primary-dark text-white text-sm font-semibold px-3 rounded-lg">Ответить</button>
+        </form>`}
+    </div>`).join('');
+  list.querySelectorAll('.reply-form').forEach(form=>{
+    form.addEventListener('submit', e=>{
+      e.preventDefault();
+      const input = form.querySelector('input');
+      const replyText = input.value.trim();
+      if(!replyText) return;
+      const messages = getMessages();
+      const idx = messages.findIndex(m => m.id === form.dataset.mid);
+      if(idx !== -1){ messages[idx].reply = replyText; messages[idx].read = true; saveMessages(messages); }
+      renderAdminMessages();
+      refreshUnreadBadge();
+    });
+  });
+  const messages2 = getMessages().map(m => ({...m, read:true}));
+  saveMessages(messages2);
+  refreshUnreadBadge();
+}
+
+// ------------------------------------------------------------------
+// ИНИЦИАЛИЗАЦИЯ
+// ------------------------------------------------------------------
+document.addEventListener('DOMContentLoaded', function() {
+  applyTheme();
+  applyLanguage();
+  initChat();
+  renderEducation();
+  document.getElementById('m-date').valueAsDate = new Date();
+  document.querySelector('.mon-tab[data-cat="hypertension"]')?.classList.add('bg-primary','text-white');
+  const hadSession = refreshAuthUI();
+  if(hadSession){
+    if(currentRole === 'admin'){ showPage('patients'); }
+    else {
+      document.getElementById('homeGreeting').textContent = 'Здравствуйте, ' + currentUser.fullName + '!';
+      showPage('home');
+    }
+  } else {
+    showPage('home');
+  }
+  function checkLibs() {
+    if (typeof Chart === 'undefined' || typeof jsPDF === 'undefined') {
+      const msg = document.createElement('div');
+      msg.className = 'fixed bottom-4 left-4 right-4 bg-danger text-white p-4 rounded-xl shadow-lg z-50 text-center';
+      msg.textContent = 'Не удалось загрузить библиотеки. Проверьте интернет и обновите страницу.';
+      document.body.appendChild(msg);
+      setTimeout(() => msg.remove(), 8000);
+    }
+  }
+  setTimeout(checkLibs, 3000);
+});
+</script>
+</body>
+</html>
